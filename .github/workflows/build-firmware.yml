@@ -19,6 +19,7 @@ on:
       - fix/dya-ble-transport
       - chore/elf-symbol-artifacts
       - feature/paw3212-trackball
+      - debug/split-conn-params
     paths:
       - 'config/**'
       - 'src/**'
