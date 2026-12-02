@@ -1,0 +1,47 @@
+# SPDX-License-Identifier: MIT
+
+description: |
+  PixArt PAW3212DB-TJDT optical mouse sensor, driven by bit-banged GPIOs
+  over its half-duplex SPI (SCLK + bidirectional SDIO). Motion is reported
+  as relative X/Y input events.
+
+compatible: "cleave,paw3212"
+
+properties:
+  sclk-gpios:
+    type: phandle-array
+    required: true
+    description: SPI clock (sensor pin 4). Idles high (SPI mode 3).
+  sdio-gpios:
+    type: phandle-array
+    required: true
+    description: Bidirectional SPI data (sensor pin 3).
+  ncs-gpios:
+    type: phandle-array
+    description: |
+      Chip select (sensor pin 1, active low). Omit when NCS is tied low on
+      the sensor board; the driver then switches the sensor to 2-wire SPI.
+  motion-gpios:
+    type: phandle-array
+    description: |
+      MOTION output (sensor pin 2, active low). Omit to poll instead.
+  cpi-x:
+    type: int
+    default: 1026
+    description: X resolution in CPI (608-2394, 38 CPI steps).
+  cpi-y:
+    type: int
+    default: 1026
+    description: Y resolution in CPI (608-2394, 38 CPI steps).
+  swap-xy:
+    type: boolean
+  invert-x:
+    type: boolean
+  invert-y:
+    type: boolean
+  poll-interval-ms:
+    type: int
+    default: 8
+    description: |
+      Read interval while moving (and the idle poll interval when
+      motion-gpios is absent).

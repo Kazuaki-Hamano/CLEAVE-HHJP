@@ -1,4 +1,5 @@
 rsource "src/pinnacle/Kconfig"
+rsource "src/paw3212/Kconfig"
 rsource "modules/ble-management/Kconfig"
 rsource "modules/settings-rpc/Kconfig"
 rsource "modules/default-layer/Kconfig"

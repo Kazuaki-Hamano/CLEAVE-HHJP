@@ -1,0 +1,27 @@
+/* SPDX-License-Identifier: MIT
+ *
+ * EM03 sensor board (PixArt PAW3212DB-TJDT) in place of the TM040040 trackpad.
+ * Reuses the trackpad SPI wiring as plain GPIOs (bit-banged half-duplex SPI):
+ *
+ *   EM03 CON5 10  VDD     -> 3V3
+ *   EM03 CON5 1,9 GND     -> GND (both pins are ground; either or both)
+ *   EM03 CON5 2-5 RGB LEDs (LED9/LED10), left unconnected
+ *   EM03 CON5 6   SCLK    -> D17 / P1.03
+ *   EM03 CON5 7   SDIO    -> D19 / P1.07
+ *   EM03 CON5 8   MOTION  -> D12 / P0.19
+ *   NCS is tied to GND through R11 on the sensor board (no ncs-gpios).
+ *
+ * To use it, include this file instead of cleave_hhjp_trackpad_spi.dtsi in the
+ * side's overlay and point the listeners at &trackball instead of &trackpad.
+ */
+
+/ {
+	trackball: trackball {
+		compatible = "cleave,paw3212";
+		sclk-gpios = <&gpio1 3 GPIO_ACTIVE_HIGH>;
+		sdio-gpios = <&gpio1 7 GPIO_ACTIVE_HIGH>;
+		motion-gpios = <&gpio0 19 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
+		cpi-x = <1026>;
+		cpi-y = <1026>;
+	};
+};

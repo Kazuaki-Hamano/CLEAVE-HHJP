@@ -7,14 +7,13 @@
 #include "cleave_hhjp_status_led.dtsi"
 #include "cleave_hhjp_trackpad.dtsi"
 
-#include "cleave_hhjp_trackpad_spi.dtsi"
-
-&trackpad {
-	native-scroll;
-};
+/* EM03 PAW3212 trackball replaces the TM040040 trackpad on this half.
+ * To go back, include cleave_hhjp_trackpad_spi.dtsi, restore
+ * `&trackpad { native-scroll; };` and point trackpad_split at &trackpad. */
+#include "cleave_hhjp_trackball_paw3212.dtsi"
 
 &trackpad_split {
-	device = <&trackpad>;
+	device = <&trackball>;
 };
 
 &default_transform {

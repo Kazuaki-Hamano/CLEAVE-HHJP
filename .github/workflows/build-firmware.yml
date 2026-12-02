@@ -18,6 +18,7 @@ on:
       - feature/dya-ble-discovery
       - fix/dya-ble-transport
       - chore/elf-symbol-artifacts
+      - feature/paw3212-trackball
     paths:
       - 'config/**'
       - 'src/**'

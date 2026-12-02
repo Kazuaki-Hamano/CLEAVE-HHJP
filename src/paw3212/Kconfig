@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+
+menuconfig CLEAVE_INPUT_PAW3212
+    bool "PixArt PAW3212 optical sensor (bit-banged SPI)"
+    default y
+    depends on GPIO
+    depends on INPUT
+    depends on DT_HAS_CLEAVE_PAW3212_ENABLED
+    help
+      Enable the GPIO bit-banged driver for the PixArt PAW3212 sensor.
+
+if CLEAVE_INPUT_PAW3212
+
+config CLEAVE_INPUT_PAW3212_INIT_PRIORITY
+    int "PAW3212 initialization priority"
+    default INPUT_INIT_PRIORITY
+
+endif
