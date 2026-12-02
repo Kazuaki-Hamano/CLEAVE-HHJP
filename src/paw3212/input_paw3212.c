@@ -13,6 +13,8 @@
 #include <zephyr/sys/util.h>
 #include <zephyr/logging/log.h>
 
+#include "trackball_orientation.h"
+
 LOG_MODULE_REGISTER(paw3212, CONFIG_INPUT_LOG_LEVEL);
 
 #define PAW_PRODUCT_ID1 0x00 /* 0x30 */
@@ -66,6 +68,7 @@ struct paw3212_data {
      * Interrupts stay enabled: the host owns SCLK, so preemption only
      * stretches the clock. */
     struct k_mutex lock;
+    struct cleave_trackball_orient_state orient;
     bool ready;
     bool suspended;
 };
@@ -171,8 +174,9 @@ static void paw_work_cb(struct k_work *work) {
         uint8_t xl = paw_read(dev, PAW_DELTA_X);
         uint8_t yl = paw_read(dev, PAW_DELTA_Y);
         uint8_t hi = paw_read(dev, PAW_DELTA_XY_HI);
-        int16_t dx = sign_extend_12(((hi & 0xF0) << 4) | xl);
-        int16_t dy = sign_extend_12(((hi & 0x0F) << 8) | yl);
+        int32_t dx = sign_extend_12(((hi & 0xF0) << 4) | xl);
+        int32_t dy = sign_extend_12(((hi & 0x0F) << 8) | yl);
+        cleave_trackball_orient(&data->orient, &dx, &dy);
         if (dx || dy) {
             input_report_rel(dev, INPUT_REL_X, dx, false, K_NO_WAIT);
             input_report_rel(dev, INPUT_REL_Y, dy, true, K_NO_WAIT);
