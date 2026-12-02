@@ -13,10 +13,11 @@ if(CONFIG_SHIELD_CLEAVE_HHJP_LEFT OR CONFIG_SHIELD_CLEAVE_HHJP_RIGHT)
     target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/pinnacle/input_pinnacle.c)
   endif()
   if(CONFIG_CLEAVE_INPUT_PAW3212)
-    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/paw3212/input_paw3212.c
-      ${CMAKE_CURRENT_LIST_DIR}/src/paw3212/trackball_orientation.c)
+    target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/paw3212/input_paw3212.c)
   endif()
   target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/status_led/brightness.c)
+  # Orientation settings live on the central and are relayed to the sensor half.
+  target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/paw3212/trackball_orientation.c)
   target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/charge_status.c)
   target_sources(app PRIVATE ${CMAKE_CURRENT_LIST_DIR}/src/app_update.c)
   execute_process(COMMAND git -c safe.directory=${CMAKE_CURRENT_LIST_DIR} rev-parse HEAD
