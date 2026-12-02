@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: MIT
  *
- * Runtime mounting orientation for the right-half trackball: rotation in
- * whole degrees plus an optional X mirror, applied on the half that owns the
- * sensor so X and Y are rotated as one packet.
+ * Runtime tuning for the right-half trackball: mounting rotation in whole
+ * degrees plus an optional X mirror, applied on the half that owns the sensor
+ * so X and Y are rotated as one packet, and the sensor's per-axis CPI.
  *
  * Studio only lists settings registered on the central, so the settings live
  * there (next to the right trackpad tuning) and are pushed to the right half
@@ -86,22 +86,31 @@ enum tb_kind { TB_REQUEST, TB_UPDATE, TB_ACK };
 struct zmk_tb_orient {
     uint32_t sequence;
     int16_t live_deg, saved_deg;
+    uint16_t live_cpi_x, live_cpi_y, saved_cpi_x, saved_cpi_y;
     uint8_t live_mirror, saved_mirror, kind, source;
 };
+#define TB_CPI_MIN 608
+#define TB_CPI_MAX 2394
+#define TB_CPI_DEFAULT 1026
 ZMK_EVENT_DECLARE(zmk_tb_orient);
 ZMK_EVENT_IMPL(zmk_tb_orient);
 ZMK_RELAY_EVENT_HANDLE(zmk_tb_orient, tbo, source);
 ZMK_RELAY_EVENT_CENTRAL_TO_PERIPHERAL(zmk_tb_orient, tbo, source);
 ZMK_RELAY_EVENT_PERIPHERAL_TO_CENTRAL(zmk_tb_orient, tbo, source);
 
+static bool cpi_ok(uint16_t cpi) { return cpi >= TB_CPI_MIN && cpi <= TB_CPI_MAX; }
 static bool valid(const struct zmk_tb_orient *ev) {
     return ev->live_deg >= 0 && ev->live_deg < 360 && ev->saved_deg >= 0 &&
-           ev->saved_deg < 360 && ev->live_mirror <= 1 && ev->saved_mirror <= 1;
+           ev->saved_deg < 360 && ev->live_mirror <= 1 && ev->saved_mirror <= 1 &&
+           cpi_ok(ev->live_cpi_x) && cpi_ok(ev->live_cpi_y) && cpi_ok(ev->saved_cpi_x) &&
+           cpi_ok(ev->saved_cpi_y);
 }
 static bool same_values(const struct zmk_tb_orient *a, const struct zmk_tb_orient *b) {
     return a->sequence == b->sequence && a->live_deg == b->live_deg &&
            a->saved_deg == b->saved_deg && a->live_mirror == b->live_mirror &&
-           a->saved_mirror == b->saved_mirror;
+           a->saved_mirror == b->saved_mirror && a->live_cpi_x == b->live_cpi_x &&
+           a->live_cpi_y == b->live_cpi_y && a->saved_cpi_x == b->saved_cpi_x &&
+           a->saved_cpi_y == b->saved_cpi_y;
 }
 
 static struct zmk_tb_orient state;
@@ -126,6 +135,9 @@ static void schedule_sync(int delay_ms) {
 /* Rotation is counter-clockwise in host coordinates; mirror flips X first. */
 TB_INT(tb_rotation, "rotation_deg", 0, 0, 359);
 TB_INT(tb_mirror, "mirror_x", 0, 0, 1);
+/* Sensor resolution; the PAW3212 rounds to 38 CPI steps. */
+TB_INT(tb_cpi_x, "cpi_x", TB_CPI_DEFAULT, TB_CPI_MIN, TB_CPI_MAX);
+TB_INT(tb_cpi_y, "cpi_y", TB_CPI_DEFAULT, TB_CPI_MIN, TB_CPI_MAX);
 
 static int32_t read_int(const struct zmk_custom_setting *setting, int32_t fallback) {
     struct zmk_custom_setting_value value;
@@ -140,19 +152,26 @@ static int tb_registry_event(const zmk_event_t *event) {
     const struct zmk_custom_setting_changed *changed = as_zmk_custom_setting_changed(event);
     bool init = as_zmk_custom_settings_initialized(event) != NULL;
     if (!init &&
-        (!changed || (changed->setting != &tb_rotation && changed->setting != &tb_mirror))) {
+        (!changed || (changed->setting != &tb_rotation && changed->setting != &tb_mirror &&
+                      changed->setting != &tb_cpi_x && changed->setting != &tb_cpi_y))) {
         return ZMK_EV_EVENT_BUBBLE;
     }
     int16_t deg = CLAMP(read_int(&tb_rotation, 0), 0, 359);
     uint8_t mirror = read_int(&tb_mirror, 0) != 0;
+    uint16_t cpi_x = CLAMP(read_int(&tb_cpi_x, TB_CPI_DEFAULT), TB_CPI_MIN, TB_CPI_MAX);
+    uint16_t cpi_y = CLAMP(read_int(&tb_cpi_y, TB_CPI_DEFAULT), TB_CPI_MIN, TB_CPI_MAX);
     k_mutex_lock(&tb_lock, K_FOREVER);
     ready = true;
     state.live_deg = deg;
     state.live_mirror = mirror;
+    state.live_cpi_x = cpi_x;
+    state.live_cpi_y = cpi_y;
     if (init || changed->kind == ZMK_CUSTOM_SETTING_CHANGED_SAVED ||
         changed->kind == ZMK_CUSTOM_SETTING_CHANGED_RESET) {
         state.saved_deg = deg;
         state.saved_mirror = mirror;
+        state.saved_cpi_x = cpi_x;
+        state.saved_cpi_y = cpi_y;
     }
     state.sequence++;
     pending = true;
@@ -167,15 +186,30 @@ ZMK_SUBSCRIPTION(cleave_tb_settings, zmk_custom_setting_changed);
 /* The right keeps the saved pair so it boots in the mounted orientation
  * before the left connects. Live previews never touch this record. */
 static int32_t stored = 0; /* deg | mirror << 16 */
+static int32_t stored_cpi = TB_CPI_DEFAULT | (TB_CPI_DEFAULT << 16); /* x | y << 16 */
 static void apply_packed(int32_t packed) {
     set_orientation(packed & 0xFFFF, (packed >> 16) & 1);
 }
+static void apply_cpi(uint16_t x, uint16_t y) {
+#if IS_ENABLED(CONFIG_CLEAVE_INPUT_PAW3212)
+    int ret = cleave_paw3212_set_cpi(x, y);
+    if (ret < 0) { LOG_WRN("Trackball CPI %u/%u not applied: %d", x, y, ret); }
+#else
+    ARG_UNUSED(x); ARG_UNUSED(y);
+#endif
+}
 static int tb_load(const char *name, size_t len, settings_read_cb cb, void *arg) {
-    if (strcmp(name, "saved")) { return -ENOENT; }
+    bool is_cpi = !strcmp(name, "cpi");
+    if (!is_cpi && strcmp(name, "saved")) { return -ENOENT; }
     int32_t value;
     if (len != sizeof(value)) { return -EINVAL; }
     int ret = cb(arg, &value, sizeof(value));
     if (ret != sizeof(value)) { return ret < 0 ? ret : -EINVAL; }
+    if (is_cpi) {
+        if (!cpi_ok(value & 0xFFFF) || !cpi_ok((uint32_t)value >> 16)) { return -EINVAL; }
+        stored_cpi = value;
+        return 0;
+    }
     if ((value & 0xFFFF) >= 360 || (value >> 17)) { return -EINVAL; }
     stored = value;
     return 0;
@@ -186,10 +220,13 @@ static int tb_peripheral_init(const zmk_event_t *event) {
     ready = true;
     state.live_deg = state.saved_deg = stored & 0xFFFF;
     state.live_mirror = state.saved_mirror = (stored >> 16) & 1;
+    state.live_cpi_x = state.saved_cpi_x = stored_cpi & 0xFFFF;
+    state.live_cpi_y = state.saved_cpi_y = (uint32_t)stored_cpi >> 16;
     state.kind = TB_REQUEST; /* Ask central for its current pair. */
     pending = true;
     k_mutex_unlock(&tb_lock);
     apply_packed(stored);
+    apply_cpi(stored_cpi & 0xFFFF, (uint32_t)stored_cpi >> 16);
     schedule_sync(0);
     return ZMK_EV_EVENT_BUBBLE;
 }
@@ -248,11 +285,17 @@ static void tb_sync_work(struct k_work *work) {
         if (zmk_split_bt_peripheral_is_connected()) { raise_zmk_tb_orient(packet); }
     } else {
         set_orientation(packet.live_deg, packet.live_mirror);
+        apply_cpi(packet.live_cpi_x, packet.live_cpi_y);
         int32_t saved = packet.saved_deg | ((int32_t)packet.saved_mirror << 16);
+        int32_t saved_cpi = packet.saved_cpi_x | ((int32_t)packet.saved_cpi_y << 16);
         int ret = 0;
         if (saved != stored) {
             ret = settings_save_one("cleave_tb/saved", &saved, sizeof(saved));
             if (ret == 0) { stored = saved; }
+        }
+        if (ret == 0 && saved_cpi != stored_cpi) {
+            ret = settings_save_one("cleave_tb/cpi", &saved_cpi, sizeof(saved_cpi));
+            if (ret == 0) { stored_cpi = saved_cpi; }
         }
         if (ret == 0) {
             packet.kind = TB_ACK;

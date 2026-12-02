@@ -273,6 +273,30 @@ static int paw_configure(const struct device *dev) {
     return 0;
 }
 
+/* Single sensor instance used by runtime CPI changes. */
+static const struct device *paw3212_dev;
+
+int cleave_paw3212_set_cpi(uint16_t cpi_x, uint16_t cpi_y) {
+    const struct device *dev = paw3212_dev;
+    if (!dev) {
+        return -ENODEV;
+    }
+    struct paw3212_data *data = dev->data;
+    uint8_t step_x = paw_cpi_step(cpi_x), step_y = paw_cpi_step(cpi_y);
+    k_mutex_lock(&data->lock, K_FOREVER); /* Recursive: paw_write relocks. */
+    paw_write(dev, PAW_WRITE_PROTECT, PAW_WP_DISABLE);
+    paw_write(dev, PAW_CPI_X, step_x);
+    paw_write(dev, PAW_CPI_Y, step_y);
+    paw_write(dev, PAW_WRITE_PROTECT, PAW_WP_ENABLE);
+    bool ok = paw_read(dev, PAW_CPI_X) == step_x && paw_read(dev, PAW_CPI_Y) == step_y;
+    k_mutex_unlock(&data->lock);
+    if (!ok) {
+        return -EIO;
+    }
+    LOG_INF("CPI X %u Y %u", step_x * PAW_CPI_STEP, step_y * PAW_CPI_STEP);
+    return 0;
+}
+
 static int paw3212_init(const struct device *dev) {
     const struct paw3212_config *cfg = dev->config;
     struct paw3212_data *data = dev->data;
@@ -315,6 +339,7 @@ static int paw3212_init(const struct device *dev) {
     }
 
     data->ready = true;
+    paw3212_dev = dev;
     if (has_motion(cfg)) {
         paw_set_motion_irq(dev, true);
     } else {
