@@ -23,5 +23,8 @@
 		motion-gpios = <&gpio0 19 (GPIO_ACTIVE_LOW | GPIO_PULL_UP)>;
 		cpi-x = <1026>;
 		cpi-y = <1026>;
+		/* 8 ms reports crashed the central's BLE controller (LLL prepare
+		 * pipeline full in lll_prepare_resolve); halve the split traffic. */
+		poll-interval-ms = <16>;
 	};
 };
