@@ -30,6 +30,8 @@ LOG_MODULE_REGISTER(paw3212, CONFIG_INPUT_LOG_LEVEL);
 #define PAW_IQC 0x13
 #define PAW_MOUSE_OPTION 0x19
 #define PAW_SPI_MODE 0x26
+#define PAW_LED_MODE 0x5B
+#define PAW_LED_CONTINUOUS 0x63
 
 #define PAW_PRODUCT_ID1_VALUE 0x30
 #define PAW_MOTION_BIT BIT(7)
@@ -58,6 +60,7 @@ struct paw3212_config {
     uint16_t cpi_x, cpi_y;
     uint16_t poll_ms;
     bool swap_xy, invert_x, invert_y;
+    bool led_continuous;
 };
 
 struct paw3212_data {
@@ -252,6 +255,10 @@ static int paw_configure(const struct device *dev) {
     paw_write(dev, PAW_CPI_X, paw_cpi_step(cfg->cpi_x));
     paw_write(dev, PAW_CPI_Y, paw_cpi_step(cfg->cpi_y));
     paw_write(dev, PAW_MOUSE_OPTION, option);
+    if (cfg->led_continuous) {
+        paw_write(dev, PAW_LED_MODE, PAW_LED_CONTINUOUS);
+        LOG_WRN("LED continuous mode enabled (diagnostics)");
+    }
     paw_write(dev, PAW_WRITE_PROTECT, PAW_WP_ENABLE);
 
     uint8_t cpi_x = paw_read(dev, PAW_CPI_X);
@@ -390,6 +397,7 @@ static int paw3212_pm_action(const struct device *dev, enum pm_device_action act
         .swap_xy = DT_INST_PROP(n, swap_xy),                                                       \
         .invert_x = DT_INST_PROP(n, invert_x),                                                     \
         .invert_y = DT_INST_PROP(n, invert_y),                                                     \
+        .led_continuous = DT_INST_PROP(n, led_continuous),                                         \
     };                                                                                             \
     PM_DEVICE_DT_INST_DEFINE(n, paw3212_pm_action);                                                \
     DEVICE_DT_INST_DEFINE(n, paw3212_init, PM_DEVICE_DT_INST_GET(n), &paw3212_data_##n,            \
