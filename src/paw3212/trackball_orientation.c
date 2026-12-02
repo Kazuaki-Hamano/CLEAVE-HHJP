@@ -69,6 +69,7 @@ void cleave_trackball_orient(struct cleave_trackball_orient_state *st, int32_t *
 
 #include <errno.h>
 #include <string.h>
+#include <zephyr/logging/log.h>
 #include <zephyr/settings/settings.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/split_peripheral_status_changed.h>
@@ -78,6 +79,8 @@ void cleave_trackball_orient(struct cleave_trackball_orient_state *st, int32_t *
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
 #include <cleave_split_status.h>
 #endif
+
+LOG_MODULE_DECLARE(zmk, CONFIG_ZMK_LOG_LEVEL);
 
 enum tb_kind { TB_REQUEST, TB_UPDATE, TB_ACK };
 struct zmk_tb_orient {
