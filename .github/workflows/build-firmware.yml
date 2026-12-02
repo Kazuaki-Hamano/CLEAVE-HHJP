@@ -19,6 +19,7 @@ on:
       - fix/dya-ble-transport
       - chore/elf-symbol-artifacts
       - feature/paw3212-trackball
+      - debug/ble-overhead-assert
     paths:
       - 'config/**'
       - 'src/**'
