@@ -45,3 +45,8 @@ properties:
     description: |
       Read interval while moving (and the idle poll interval when
       motion-gpios is absent).
+  led-continuous:
+    type: boolean
+    description: |
+      Diagnostics only: keep the sensor LED on continuously (datasheet
+      section 15, register 0x5B = 0x63) so its light is visible.
