@@ -7,31 +7,10 @@
 #include "cleave_hhjp_status_led.dtsi"
 #include "cleave_hhjp_trackpad.dtsi"
 #include "cleave_hhjp_trackpad_spi.dtsi"
-#include <input/processors.dtsi>
 
-&trackpad_listener {
-	status = "okay";
-	input-processors = <&trackpad_speed>;
-
-	/* Keep cursor movement available while Fn mouse buttons are held.
-	 * Scrolling is handled by the left trackpad. */
-};
-
-/ {
-	trackpad_local_listener: trackpad_local_listener {
-		compatible = "zmk,input-listener";
-		device = <&trackpad>;
-		input-processors = <&trackpad_local_control>;
-	};
-	trackpad_local_control: trackpad_local_control {
-		compatible = "cleave,input-processor-trackpad";
-		#input-processor-cells = <0>;
-	};
-	trackpad_speed: trackpad_speed {
-		compatible = "cleave,input-processor-trackpad";
-		#input-processor-cells = <0>;
-	};
-
+/* Forward the left scroll trackpad over input-split to the right central. */
+&trackpad_split {
+	device = <&trackpad>;
 };
 
 &kscan0 {

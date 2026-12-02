@@ -14,12 +14,14 @@
 #include "app_update.h"
 #include "peer_work.h"
 
-#if IS_ENABLED(CONFIG_ZMK_SPLIT_ROLE_CENTRAL)
+#if IS_ENABLED(CONFIG_SHIELD_CLEAVE_HHJP_LEFT)
 #define UPDATE_SIDE 0
 #define UPDATE_SIDE_NAME "LEFT"
+#define PEER_SIDE 1
 #else
 #define UPDATE_SIDE 1
 #define UPDATE_SIDE_NAME "RIGHT"
+#define PEER_SIDE 0
 #endif
 /* Retained by the GATT/HID info response; also identifies the UF2 image itself. */
 static const char image_identity[] = "CLEAVE_HHJP_UPDATE1|" UPDATE_SIDE_NAME "|" CLEAVE_UPDATE_BUILD_ID;
@@ -63,7 +65,7 @@ void cleave_update_remote_info(uint8_t *out) {
         memcpy(out, remote_info, CLEAVE_UPDATE_INFO_SIZE);
     } else {
         memset(out, 0, CLEAVE_UPDATE_INFO_SIZE);
-        out[1] = 1; out[2] = 1;
+        out[1] = 1; out[2] = PEER_SIDE;
     }
     out[0] = 5;
     k_spin_unlock(&info_lock, key);
@@ -79,7 +81,7 @@ static uint8_t info_done(struct bt_conn *conn, uint8_t err,
             return BT_GATT_ITER_CONTINUE;
         }
         struct bt_conn_info info;
-        if (read_buffer[0] == 3 && read_buffer[1] == 1 && read_buffer[2] == 1 &&
+        if (read_buffer[0] == 3 && read_buffer[1] == 1 && read_buffer[2] == PEER_SIDE &&
             memcmp(read_buffer + 12, "CHHP", 4) == 0 &&
             bt_conn_get_info(conn, &info) == 0 && info.state == BT_CONN_STATE_CONNECTED) {
             k_spinlock_key_t key = k_spin_lock(&info_lock);
@@ -135,7 +137,7 @@ static atomic_t boot_pending;
 static uint8_t requested_side;
 static void enter_boot(struct k_work *work) {
     ARG_UNUSED(work);
-    if (requested_side == 0) {
+    if (requested_side == UPDATE_SIDE) {
         sys_reboot(RST_UF2);
     } else {
         struct zmk_behavior_binding binding = {.behavior_dev = "bootload"};
@@ -148,7 +150,7 @@ static void enter_boot(struct k_work *work) {
 K_WORK_DELAYABLE_DEFINE(boot_work, enter_boot);
 int cleave_update_request(uint8_t side) {
     if (side > 1) { return -EINVAL; }
-    if (side == 1) {
+    if (side == PEER_SIDE) {
         uint8_t peer[CLEAVE_UPDATE_INFO_SIZE];
         cleave_update_remote_info(peer);
         /* Only boot a peripheral that has update support and USB power. */

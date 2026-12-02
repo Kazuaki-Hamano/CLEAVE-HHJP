@@ -32,9 +32,9 @@ static const uint8_t descriptor[] = {
     0xc0,
 };
 static struct k_spinlock state_lock;
-static uint8_t right_level;
-static bool right_valid;
-static int64_t right_updated;
+static uint8_t peer_level;
+static bool peer_valid;
+static int64_t peer_updated;
 static uint8_t report[7];
 static uint8_t power_report[6];
 static uint8_t update_report[CLEAVE_UPDATE_INFO_SIZE];
@@ -110,12 +110,12 @@ static int get_report(const struct device *dev, struct usb_setup_packet *setup,
         return -ENOTSUP;
     }
     k_spinlock_key_t key = k_spin_lock(&state_lock);
-    uint16_t age = right_valid ? MIN((k_uptime_get() - right_updated) / 1000, 65535) : 65535;
+    uint16_t age = peer_valid ? MIN((k_uptime_get() - peer_updated) / 1000, 65535) : 65535;
     report[0] = 1;
     report[1] = 1;
     report[2] = zmk_battery_state_of_charge();
-    report[3] = right_level;
-    report[4] = right_valid;
+    report[3] = peer_level;
+    report[4] = peer_valid;
     report[5] = age & 0xff;
     report[6] = age >> 8;
     k_spin_unlock(&state_lock, key);
@@ -136,11 +136,11 @@ static int battery_listener(const zmk_event_t *event) {
         local_seen = true;
     }
     if (battery && battery->source == 0) {
-        right_level = battery->state_of_charge;
-        right_updated = k_uptime_get();
-        right_valid = true;
+        peer_level = battery->state_of_charge;
+        peer_updated = k_uptime_get();
+        peer_valid = true;
     } else if (status && !status->connected) {
-        right_valid = false;
+        peer_valid = false;
     }
     k_spin_unlock(&state_lock, key);
     return ZMK_EV_EVENT_BUBBLE;
