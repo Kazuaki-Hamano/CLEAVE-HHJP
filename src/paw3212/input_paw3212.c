@@ -18,7 +18,7 @@
 LOG_MODULE_REGISTER(paw3212, CONFIG_INPUT_LOG_LEVEL);
 
 #define PAW_PRODUCT_ID1 0x00 /* 0x30 */
-#define PAW_PRODUCT_ID2 0x01
+#define PAW_PRODUCT_ID2 0x01 /* 0x02: PID[3:0]=0x0, VID[3:0] */
 #define PAW_MOTION_STATUS 0x02
 #define PAW_DELTA_X 0x03
 #define PAW_DELTA_Y 0x04
@@ -34,6 +34,8 @@ LOG_MODULE_REGISTER(paw3212, CONFIG_INPUT_LOG_LEVEL);
 #define PAW_LED_CONTINUOUS 0x63
 
 #define PAW_PRODUCT_ID1_VALUE 0x30
+#define PAW_PRODUCT_ID2_PID_MASK 0xF0
+#define PAW_PRODUCT_ID2_PID_VALUE 0x00
 #define PAW_MOTION_BIT BIT(7)
 #define PAW_CONFIG_DEFAULT 0x11
 #define PAW_CONFIG_RESET BIT(7)
@@ -45,12 +47,15 @@ LOG_MODULE_REGISTER(paw3212, CONFIG_INPUT_LOG_LEVEL);
 #define PAW_OPT_INV_X BIT(3)
 #define PAW_OPT_12BIT BIT(2)
 #define PAW_SPI_MODE_2WIRE 0x34
+#define PAW_SPI_MODE_3WIRE_BIT BIT(7)
 #define PAW_CPI_STEP 38
 #define PAW_CPI_MIN_STEP 16
 #define PAW_CPI_MAX_STEP 63
 
 /* Half clock period; the sensor requires >=250 ns high/low (max 2 MHz). */
 #define PAW_HALF_PERIOD_US 1
+#define PAW_INIT_RETRY_DELAY_MS 500
+#define PAW_EMPTY_MOTION_THRESHOLD 3
 
 struct paw3212_config {
     struct gpio_dt_spec sclk;
@@ -67,11 +72,14 @@ struct paw3212_data {
     const struct device *dev;
     struct k_work_delayable work;
     struct gpio_callback motion_cb;
-    /* Serializes bit-banged transfers between the worker and PM actions.
-     * Interrupts stay enabled: the host owns SCLK, so preemption only
-     * stretches the clock. */
+    /* Serializes bit-banged transfers between the worker, CPI updates, and PM.
+     * Hardware interrupts stay enabled, while each 16-bit transfer locks the
+     * scheduler (~35 us) so thread preemption cannot stretch SCLK high past
+     * the 1.7 ms 2-wire SPI watchdog timeout mid-byte. */
     struct k_mutex lock;
     struct cleave_trackball_orient_state orient;
+    uint16_t cpi_x, cpi_y;
+    uint8_t empty_motion_polls;
     bool ready;
     bool suspended;
 };
@@ -111,41 +119,119 @@ static uint8_t paw_read_byte(const struct paw3212_config *cfg) {
     return byte;
 }
 
-static uint8_t paw_read(const struct device *dev, uint8_t addr) {
+static uint8_t paw_read_internal(const struct device *dev, uint8_t addr, bool pulldown) {
     const struct paw3212_config *cfg = dev->config;
     struct paw3212_data *data = dev->data;
+    gpio_flags_t in_flags = pulldown ? (GPIO_INPUT | GPIO_PULL_DOWN) : GPIO_INPUT;
+
     k_mutex_lock(&data->lock, K_FOREVER);
+    k_sched_lock();
     paw_select(cfg, true);
     gpio_pin_configure_dt(&cfg->sdio, GPIO_OUTPUT);
     paw_write_byte(cfg, addr & 0x7F);
     /* Release SDIO before the sensor drives it after the next SCLK fall. */
-    gpio_pin_configure_dt(&cfg->sdio, GPIO_INPUT);
+    gpio_pin_configure_dt(&cfg->sdio, in_flags);
     k_busy_wait(PAW_HALF_PERIOD_US);
     uint8_t val = paw_read_byte(cfg);
     paw_select(cfg, false);
+    k_sched_unlock();
     k_mutex_unlock(&data->lock);
     return val;
+}
+
+static uint8_t paw_read(const struct device *dev, uint8_t addr) {
+    return paw_read_internal(dev, addr, false);
 }
 
 static void paw_write(const struct device *dev, uint8_t addr, uint8_t val) {
     const struct paw3212_config *cfg = dev->config;
     struct paw3212_data *data = dev->data;
+
     k_mutex_lock(&data->lock, K_FOREVER);
+    k_sched_lock();
     paw_select(cfg, true);
     gpio_pin_configure_dt(&cfg->sdio, GPIO_OUTPUT);
     paw_write_byte(cfg, addr | 0x80);
     paw_write_byte(cfg, val);
     gpio_pin_configure_dt(&cfg->sdio, GPIO_INPUT);
     paw_select(cfg, false);
+    k_sched_unlock();
     k_mutex_unlock(&data->lock);
 }
 
-/* 2-wire SPI re-synchronization: SCLK low >=1 us, then high >=1.7 ms. */
-static void paw_resync(const struct paw3212_config *cfg) {
+/* 2-wire SPI re-sync pulse: SCLK low >=1 us (tRESYNC), then high >=1.7 ms (tWDT).
+ * When the sensor is in 2-wire Run/Sleep mode, tWDT resets the SPI state machine
+ * immediately. When in Power-Down (after deep sleep) or power-on default 3-wire
+ * mode (before 0x26=0x34), tWDT is inactive; this single clock edge with SDIO
+ * weakly pulled low safely advances the bit counter by +1 (mod 16) without ever
+ * presenting a '1' write bit or contending with an active sensor output. */
+static void paw_resync_pulse(const struct device *dev) {
+    const struct paw3212_config *cfg = dev->config;
+    struct paw3212_data *data = dev->data;
+
+    k_mutex_lock(&data->lock, K_FOREVER);
+    k_sched_lock();
+    gpio_pin_configure_dt(&cfg->sdio, GPIO_INPUT | GPIO_PULL_DOWN);
     gpio_pin_set_dt(&cfg->sclk, 0);
     k_busy_wait(2);
     gpio_pin_set_dt(&cfg->sclk, 1);
-    k_msleep(2);
+    k_sched_unlock();
+    k_mutex_unlock(&data->lock);
+    k_msleep(3);
+}
+
+static bool paw_probe_id(const struct device *dev, uint8_t *pid2_out) {
+    if (paw_read(dev, PAW_PRODUCT_ID1) != PAW_PRODUCT_ID1_VALUE) {
+        return false;
+    }
+    if (paw_read(dev, PAW_PRODUCT_ID1) != PAW_PRODUCT_ID1_VALUE) {
+        return false;
+    }
+    uint8_t pid2 = paw_read(dev, PAW_PRODUCT_ID2);
+    if ((pid2 & PAW_PRODUCT_ID2_PID_MASK) != PAW_PRODUCT_ID2_PID_VALUE) {
+        return false;
+    }
+    if (pid2_out) {
+        *pid2_out = pid2;
+    }
+    return true;
+}
+
+static bool paw_sync_spi(const struct device *dev, uint8_t *pid2_out) {
+    const struct paw3212_config *cfg = dev->config;
+
+    /* Try a clean read before pulsing SCLK: in Power-Down (after deep sleep)
+     * or 3-wire default mode (cold boot / right after reset), tWDT is disabled
+     * and an unnecessary resync pulse would actively break SPI alignment. */
+    if (paw_probe_id(dev, pid2_out)) {
+        return true;
+    }
+
+    if (has_ncs(cfg)) {
+        for (int attempt = 0; attempt < 3; attempt++) {
+            k_msleep(5);
+            if (paw_probe_id(dev, pid2_out)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /* Up to 16 steps: triggers tWDT immediately if active, or walks all 16
+     * bit-shift phases (1 resync clock + 16 read clocks = +1 mod 16) when
+     * recovering from Power-Down or 3-wire mode where tWDT is disabled. */
+    for (int step = 0; step < 16; step++) {
+        paw_resync_pulse(dev);
+        uint8_t pid = paw_read_internal(dev, PAW_PRODUCT_ID1, true);
+        if (pid == PAW_PRODUCT_ID1_VALUE && paw_probe_id(dev, pid2_out)) {
+            gpio_pin_configure_dt(&cfg->sdio, GPIO_INPUT);
+            LOG_INF("PAW3212 SPI synced on recovery step %d", step + 1);
+            return true;
+        }
+    }
+
+    gpio_pin_configure_dt(&cfg->sdio, GPIO_INPUT);
+    return false;
 }
 
 static uint8_t paw_cpi_step(uint16_t cpi) {
@@ -162,18 +248,50 @@ static void paw_set_motion_irq(const struct device *dev, bool enable) {
     }
 }
 
+static void paw_arm_motion(const struct device *dev, k_timeout_t poll_delay) {
+    const struct paw3212_config *cfg = dev->config;
+    struct paw3212_data *data = dev->data;
+
+    if (!has_motion(cfg)) {
+        k_work_schedule(&data->work, poll_delay);
+    } else if (gpio_pin_get_dt(&cfg->motion) > 0) {
+        k_work_schedule(&data->work, poll_delay);
+    } else {
+        paw_set_motion_irq(dev, true);
+        /* Re-check in case MOTION asserted right before enabling the IRQ. */
+        if (gpio_pin_get_dt(&cfg->motion) > 0) {
+            paw_set_motion_irq(dev, false);
+            k_work_schedule(&data->work, K_NO_WAIT);
+        }
+    }
+}
+
+static int paw_configure(const struct device *dev);
+
 static void paw_work_cb(struct k_work *work) {
     struct k_work_delayable *dwork = k_work_delayable_from_work(work);
     struct paw3212_data *data = CONTAINER_OF(dwork, struct paw3212_data, work);
     const struct device *dev = data->dev;
     const struct paw3212_config *cfg = dev->config;
 
-    if (!data->ready || data->suspended) {
+    if (data->suspended) {
+        return;
+    }
+
+    if (!data->ready) {
+        if (paw_configure(dev) == 0) {
+            data->ready = true;
+            data->empty_motion_polls = 0;
+            paw_arm_motion(dev, K_MSEC(cfg->poll_ms));
+        } else {
+            k_work_schedule(&data->work, K_MSEC(PAW_INIT_RETRY_DELAY_MS));
+        }
         return;
     }
 
     uint8_t status = paw_read(dev, PAW_MOTION_STATUS);
     if (status & PAW_MOTION_BIT) {
+        data->empty_motion_polls = 0;
         uint8_t xl = paw_read(dev, PAW_DELTA_X);
         uint8_t yl = paw_read(dev, PAW_DELTA_Y);
         uint8_t hi = paw_read(dev, PAW_DELTA_XY_HI);
@@ -184,16 +302,30 @@ static void paw_work_cb(struct k_work *work) {
             input_report_rel(dev, INPUT_REL_X, dx, false, K_NO_WAIT);
             input_report_rel(dev, INPUT_REL_Y, dy, true, K_NO_WAIT);
         }
+    } else if (has_motion(cfg) && gpio_pin_get_dt(&cfg->motion) > 0) {
+        /* MOTION asserted but status bit 7 was clear: detect SPI desync or
+         * sensor brownout reset and self-heal instead of stalling forever. */
+        if (++data->empty_motion_polls >= PAW_EMPTY_MOTION_THRESHOLD) {
+            data->empty_motion_polls = 0;
+            if (!paw_probe_id(dev, NULL)) {
+                LOG_WRN("PAW3212 SPI desync detected; reconfiguring");
+                if (paw_configure(dev) < 0) {
+                    data->ready = false;
+                    k_work_schedule(&data->work, K_MSEC(PAW_INIT_RETRY_DELAY_MS));
+                    return;
+                }
+            } else {
+                /* SPI is healthy; drain residual delta registers to release MOTION. */
+                (void)paw_read(dev, PAW_DELTA_X);
+                (void)paw_read(dev, PAW_DELTA_Y);
+                (void)paw_read(dev, PAW_DELTA_XY_HI);
+            }
+        }
+    } else {
+        data->empty_motion_polls = 0;
     }
 
-    if (!has_motion(cfg)) {
-        k_work_schedule(&data->work, K_MSEC(cfg->poll_ms));
-    } else if (gpio_pin_get_dt(&cfg->motion) > 0) {
-        /* Still moving: keep reading at the report interval. */
-        k_work_schedule(&data->work, K_MSEC(cfg->poll_ms));
-    } else {
-        paw_set_motion_irq(dev, true);
-    }
+    paw_arm_motion(dev, K_MSEC(cfg->poll_ms));
 }
 
 static void paw_motion_cb(const struct device *port, struct gpio_callback *cb, uint32_t pins) {
@@ -205,36 +337,30 @@ static void paw_motion_cb(const struct device *port, struct gpio_callback *cb, u
 
 static int paw_configure(const struct device *dev) {
     const struct paw3212_config *cfg = dev->config;
+    struct paw3212_data *data = dev->data;
+    uint8_t pid2 = 0;
 
-    uint8_t pid = 0;
-    for (int attempt = 0; attempt < 3; attempt++) {
-        if (!has_ncs(cfg)) {
-            paw_resync(cfg);
-        }
-        pid = paw_read(dev, PAW_PRODUCT_ID1);
-        if (pid == PAW_PRODUCT_ID1_VALUE) {
-            break;
-        }
-        k_msleep(5);
-    }
-    if (pid != PAW_PRODUCT_ID1_VALUE) {
-        LOG_ERR("Unexpected product ID 0x%02x (expected 0x30)", pid);
+    k_mutex_lock(&data->lock, K_FOREVER);
+
+    if (!paw_sync_spi(dev, &pid2)) {
+        LOG_ERR("PAW3212 failed initial SPI sync");
+        k_mutex_unlock(&data->lock);
         return -ENODEV;
     }
 
+    /* Exit Power-Down first if the sensor stayed powered across System OFF,
+     * then perform a full software reset to a clean register state. */
+    paw_write(dev, PAW_CONFIGURATION, PAW_CONFIG_DEFAULT);
+    k_msleep(3);
     paw_write(dev, PAW_CONFIGURATION, PAW_CONFIG_DEFAULT | PAW_CONFIG_RESET);
-    k_msleep(5);
-    if (!has_ncs(cfg)) {
-        paw_resync(cfg);
-    }
+    k_msleep(10);
 
-    pid = paw_read(dev, PAW_PRODUCT_ID1);
-    uint8_t pid2 = paw_read(dev, PAW_PRODUCT_ID2);
-    if (pid != PAW_PRODUCT_ID1_VALUE) {
-        LOG_ERR("No response after reset (0x%02x)", pid);
+    if (!paw_sync_spi(dev, &pid2)) {
+        LOG_ERR("PAW3212 no response after reset");
+        k_mutex_unlock(&data->lock);
         return -EIO;
     }
-    LOG_INF("PAW3212 found: ID 0x%02x 0x%02x", pid, pid2);
+    LOG_INF("PAW3212 found: ID 0x%02x 0x%02x", PAW_PRODUCT_ID1_VALUE, pid2);
 
     uint8_t option = PAW_OPT_12BIT;
     if (cfg->swap_xy) {
@@ -247,13 +373,16 @@ static int paw_configure(const struct device *dev) {
         option |= PAW_OPT_INV_Y;
     }
 
+    uint8_t step_x = paw_cpi_step(data->cpi_x);
+    uint8_t step_y = paw_cpi_step(data->cpi_y);
+
     paw_write(dev, PAW_WRITE_PROTECT, PAW_WP_DISABLE);
     if (!has_ncs(cfg)) {
         /* NCS tied low: 2-wire mode enables watchdog re-synchronization. */
         paw_write(dev, PAW_SPI_MODE, PAW_SPI_MODE_2WIRE);
     }
-    paw_write(dev, PAW_CPI_X, paw_cpi_step(cfg->cpi_x));
-    paw_write(dev, PAW_CPI_Y, paw_cpi_step(cfg->cpi_y));
+    paw_write(dev, PAW_CPI_X, step_x);
+    paw_write(dev, PAW_CPI_Y, step_y);
     paw_write(dev, PAW_MOUSE_OPTION, option);
     if (cfg->led_continuous) {
         paw_write(dev, PAW_LED_MODE, PAW_LED_CONTINUOUS);
@@ -264,19 +393,24 @@ static int paw_configure(const struct device *dev) {
     uint8_t cpi_x = paw_read(dev, PAW_CPI_X);
     uint8_t cpi_y = paw_read(dev, PAW_CPI_Y);
     uint8_t opt = paw_read(dev, PAW_MOUSE_OPTION);
-    if (cpi_x != paw_cpi_step(cfg->cpi_x) || cpi_y != paw_cpi_step(cfg->cpi_y) ||
-        opt != option) {
-        LOG_ERR("Register verify failed: cpi 0x%02x/0x%02x opt 0x%02x", cpi_x, cpi_y, opt);
+    uint8_t spi_mode = !has_ncs(cfg) ? paw_read(dev, PAW_SPI_MODE) : 0;
+    if (cpi_x != step_x || cpi_y != step_y || opt != option ||
+        (!has_ncs(cfg) && (spi_mode & PAW_SPI_MODE_3WIRE_BIT))) {
+        LOG_ERR("Register verify failed: cpi 0x%02x/0x%02x opt 0x%02x spi 0x%02x",
+                cpi_x, cpi_y, opt, spi_mode);
+        k_mutex_unlock(&data->lock);
         return -EIO;
     }
     LOG_INF("CPI X %u Y %u, IQC %u", cpi_x * PAW_CPI_STEP, cpi_y * PAW_CPI_STEP,
             paw_read(dev, PAW_IQC));
 
     /* Discard motion accumulated before configuration. */
-    paw_read(dev, PAW_MOTION_STATUS);
-    paw_read(dev, PAW_DELTA_X);
-    paw_read(dev, PAW_DELTA_Y);
-    paw_read(dev, PAW_DELTA_XY_HI);
+    (void)paw_read(dev, PAW_MOTION_STATUS);
+    (void)paw_read(dev, PAW_DELTA_X);
+    (void)paw_read(dev, PAW_DELTA_Y);
+    (void)paw_read(dev, PAW_DELTA_XY_HI);
+
+    k_mutex_unlock(&data->lock);
     return 0;
 }
 
@@ -291,6 +425,12 @@ int cleave_paw3212_set_cpi(uint16_t cpi_x, uint16_t cpi_y) {
     struct paw3212_data *data = dev->data;
     uint8_t step_x = paw_cpi_step(cpi_x), step_y = paw_cpi_step(cpi_y);
     k_mutex_lock(&data->lock, K_FOREVER); /* Recursive: paw_write relocks. */
+    data->cpi_x = cpi_x;
+    data->cpi_y = cpi_y;
+    if (!data->ready || data->suspended) {
+        k_mutex_unlock(&data->lock);
+        return 0;
+    }
     paw_write(dev, PAW_WRITE_PROTECT, PAW_WP_DISABLE);
     paw_write(dev, PAW_CPI_X, step_x);
     paw_write(dev, PAW_CPI_Y, step_y);
@@ -310,6 +450,8 @@ static int paw3212_init(const struct device *dev) {
     int ret;
 
     data->dev = dev;
+    data->cpi_x = cfg->cpi_x;
+    data->cpi_y = cfg->cpi_y;
     k_mutex_init(&data->lock);
     k_work_init_delayable(&data->work, paw_work_cb);
 
@@ -329,11 +471,8 @@ static int paw3212_init(const struct device *dev) {
         gpio_pin_set_dt(&cfg->ncs, 0);
         k_busy_wait(2);
     }
-
-    ret = paw_configure(dev);
-    if (ret < 0) {
-        return ret;
-    }
+    /* Allow sensor POR and 2-wire SPI watchdog timeout to settle on boot. */
+    k_msleep(10);
 
     if (has_motion(cfg)) {
         gpio_pin_configure_dt(&cfg->motion, GPIO_INPUT);
@@ -345,12 +484,25 @@ static int paw3212_init(const struct device *dev) {
         }
     }
 
-    data->ready = true;
     paw3212_dev = dev;
-    if (has_motion(cfg)) {
-        paw_set_motion_irq(dev, true);
+
+    ret = -ENODEV;
+    for (int attempt = 0; attempt < 3; attempt++) {
+        ret = paw_configure(dev);
+        if (ret == 0) {
+            break;
+        }
+        k_msleep(20);
+    }
+
+    if (ret == 0) {
+        data->ready = true;
+        paw_arm_motion(dev, K_MSEC(cfg->poll_ms));
     } else {
-        k_work_schedule(&data->work, K_MSEC(cfg->poll_ms));
+        /* Keep the device registered and retry in the background instead of
+         * permanently disabling the trackball on a transient boot error. */
+        LOG_WRN("PAW3212 boot init failed (%d); retrying in background", ret);
+        k_work_schedule(&data->work, K_MSEC(PAW_INIT_RETRY_DELAY_MS));
     }
     return 0;
 }
@@ -365,17 +517,25 @@ static int paw3212_pm_action(const struct device *dev, enum pm_device_action act
         data->suspended = true;
         paw_set_motion_irq(dev, false);
         k_work_cancel_delayable_sync(&data->work, &sync);
-        paw_write(dev, PAW_CONFIGURATION, PAW_CONFIG_DEFAULT | PAW_CONFIG_PD);
+        if (data->ready) {
+            paw_write(dev, PAW_CONFIGURATION, PAW_CONFIG_DEFAULT | PAW_CONFIG_PD);
+        }
         return 0;
     case PM_DEVICE_ACTION_RESUME:
+        data->suspended = false;
+        if (!data->ready) {
+            k_work_schedule(&data->work, K_MSEC(50));
+            return 0;
+        }
         paw_write(dev, PAW_CONFIGURATION, PAW_CONFIG_DEFAULT);
         k_msleep(3); /* datasheet 13.: wait >=3 ms before reading motion */
-        data->suspended = false;
-        if (has_motion((const struct paw3212_config *)dev->config)) {
-            paw_set_motion_irq(dev, true);
-        } else {
-            k_work_schedule(&data->work, K_NO_WAIT);
+        if (!paw_probe_id(dev, NULL) && paw_configure(dev) < 0) {
+            data->ready = false;
+            k_work_schedule(&data->work, K_MSEC(PAW_INIT_RETRY_DELAY_MS));
+            return 0;
         }
+        data->empty_motion_polls = 0;
+        paw_arm_motion(dev, K_NO_WAIT);
         return 0;
     default:
         return -ENOTSUP;
