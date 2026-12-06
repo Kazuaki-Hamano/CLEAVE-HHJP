@@ -5,13 +5,13 @@ import subprocess
 
 source = Path("src/trackpad_settings.c").read_text()
 settings = re.findall(r'TP_INT\(\w+, "([^"]+)", "([^"]+)"', source)
-assert len(settings) == 5
+assert len(settings) == 7
 # Zephyr 63363d92 settings.h: SETTINGS_MAX_DIR_DEPTH=8; MAX_NAME_LEN=8*depth.
 limit = 64
 for subsystem, key in settings:
     size = len(f"custom_settings/{subsystem}/{key}".encode()) + 1
     assert size <= limit, (key, size, limit)
-    print(f"{key}: {size}/{limit} bytes including NUL")
+    print(f"{subsystem}/{key}: {size}/{limit} bytes including NUL")
 # Exercise the same snprintf truncation check used by setting_storage_name.
 c = r"""
 #include <assert.h>
@@ -22,6 +22,8 @@ int main(void) {
  assert(snprintf(name,sizeof(name),"custom_settings/%s/%s","cleave_right_trackpad","right_native_scroll_percent") >= sizeof(name));
  assert(snprintf(name,sizeof(name),"custom_settings/%s/%s","cleave_right_trackpad","acceleration_percent") < sizeof(name));
  assert(snprintf(name,sizeof(name),"custom_settings/%s/%s","cleave_right_trackpad","native_scroll_percent") < sizeof(name));
+ assert(snprintf(name,sizeof(name),"custom_settings/%s/%s","cleave_right_trackpad","scroll_percent") < sizeof(name));
+ assert(snprintf(name,sizeof(name),"custom_settings/%s/%s","cleave_right_trackpad","scroll_vertical_only") < sizeof(name));
  puts("Old names truncate; replacement names fit: PASS");
 }
 """

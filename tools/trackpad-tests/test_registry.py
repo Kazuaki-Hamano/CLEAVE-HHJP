@@ -90,7 +90,7 @@ int main(void) {
  migrate_trackpad_keys();assert(right_maximum.value.int32_value==500 && left_scroll.value.int32_value==70);
  assert(!records[2].present && !records[3].present);
  right_maximum.value.int32_value=300;left_scroll.value.int32_value=100;
- cleave_trackpad_get(&c,&rg);assert(c.speed==200 && c.scroll==100 && rg==1);
+ cleave_trackpad_get(&c,&rg);assert(c.speed==200 && c.scroll==100 && c.tb_scroll==100 && c.tb_scroll_v_only==0 && rg==1);
  right_speed.value.int32_value=500;left_scroll.value.int32_value=170;
  zmk_event_t init={.kind=1};settings_event(&init);
  cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
@@ -98,18 +98,24 @@ int main(void) {
  notify(&right_acceleration,50);
  cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
  assert(c.acceleration==50 && rg==3 && lg==2);
+ notify(&right_scroll,160);
+ cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
+ assert(c.tb_scroll==160 && rg==4 && lg==2);
+ notify(&right_scroll_v_only,1);
+ cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
+ assert(c.tb_scroll_v_only==1 && rg==5 && lg==2);
  notify(&left_scroll,180);
  cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
- assert(c.scroll==180 && c.speed==500 && rg==3 && lg==3);
+ assert(c.scroll==180 && c.speed==500 && rg==5 && lg==3);
  notify(&left_scroll,180); /* Save notification with unchanged effective value. */
  cleave_trackpad_get_scroll(&c,&lg);assert(lg==3);
  failed_read=&right_speed;notify(&right_speed,600);
- cleave_trackpad_get(&c,&rg);assert(c.speed==500 && rg==3);
+ cleave_trackpad_get(&c,&rg);assert(c.speed==500 && rg==5);
  failed_read=NULL;notify(&right_speed,200); /* Discard/reset reapplies the effective value. */
  cleave_trackpad_get(&c,&rg);cleave_trackpad_get_scroll(&c,&lg);
- assert(c.speed==200 && c.scroll==180 && rg==4 && lg==3);
+ assert(c.speed==200 && c.scroll==180 && rg==6 && lg==3);
  struct zmk_custom_setting unrelated={0};notify(&unrelated,123);
- cleave_trackpad_get(&c,&rg);assert(c.speed==200 && rg==4);
+ cleave_trackpad_get(&c,&rg);assert(c.speed==200 && rg==6);
  puts("DYA adapter: key migration, new-value precedence, retry/reset safety, loaded values, updates/discard, failed reads, unrelated events and independent generations: PASS");
 }
 """

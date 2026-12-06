@@ -38,3 +38,11 @@ static inline int32_t trackpad_scroll(int32_t value, uint16_t amount, int32_t *r
     *remainder = scaled - (int64_t)result * 1600;
     return result;
 }
+static inline int32_t trackball_scroll(int32_t value, uint16_t amount, int32_t *remainder) {
+    /* 32 raw counts per HID wheel tick at 100% (~0.8 mm at 1026 CPI).
+     * Negates value so rolling up (negative Y) emits positive WHEEL (scroll up). */
+    int64_t scaled = -(int64_t)value * amount + *remainder;
+    int32_t result = scaled / 3200;
+    *remainder = scaled - (int64_t)result * 3200;
+    return result;
+}

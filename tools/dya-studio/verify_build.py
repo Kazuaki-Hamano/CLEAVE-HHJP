@@ -71,6 +71,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
             assert re.search(r"Building C object [^\n]*cleave_zmk_patches/split_ble_central[.]c[.]obj", config), (side, "missing patched split_ble_central.c")
             assert not re.search(r"Building C object [^\n]*src/split/central[.]c[.]obj", config), (side, "unpatched split/central.c compiled")
             assert not re.search(r"Building C object [^\n]*src/split/bluetooth/central[.]c[.]obj", config), (side, "unpatched split/bluetooth/central.c compiled")
+            assert re.search(r"Building C object [^\n]*trackball_scroll[.]c[.]obj", config), (side, "missing trackball_scroll.c")
         assert bool(re.search(r"(?m) CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y$", config)) == is_central, (side, "wrong split role")
         if side == peripheral_side:
             assert re.search(r"(?m) CONFIG_BT_MAX_CONN=1$", config), "Left must remain a single-link peripheral"
@@ -208,7 +209,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         payload = b"".join(data[i + 32:i + 32 + int.from_bytes(data[i + 16:i + 20], "little")] for i in range(0, len(data), 512))
         if "--trackpad-settings" in sys.argv:
             assert "tp_sens" not in logs.read(next(n for n in logs.namelist() if side in n and "Devicetree file" in n)).decode(), (side, "legacy sensitivity behavior remains")
-            names = (b"cleave_right_trackpad", b"cleave_left_scroll", b"speed_percent", b"acceleration_percent", b"max_gain_percent", b"native_scroll_percent", b"scroll_percent", b"rotation_deg", b"mirror_x", b"cpi_x", b"cpi_y")
+            names = (b"cleave_right_trackpad", b"cleave_left_scroll", b"speed_percent", b"acceleration_percent", b"max_gain_percent", b"native_scroll_percent", b"scroll_percent", b"scroll_vertical_only", b"rotation_deg", b"mirror_x", b"cpi_x", b"cpi_y", b"Trackball Scroll")
             if is_central:
                 for name in names:
                     assert name + b"\x00" in payload, (side, name)

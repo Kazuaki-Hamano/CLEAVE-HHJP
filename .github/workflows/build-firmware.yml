@@ -21,6 +21,7 @@ on:
       - feature/paw3212-trackball
       - feature/right-central
       - fix/ble-stability-backports
+      - feature/trackball-scroll
     paths:
       - 'config/**'
       - 'src/**'
