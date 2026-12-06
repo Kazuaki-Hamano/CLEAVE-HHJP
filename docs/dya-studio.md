@@ -2,7 +2,7 @@
 
 CLEAVE HHJPの現行ファームウェアは、右側をセントラル（親機）とした構成で[DYA Studio](https://studio.dya.cormoran.works/)のキー配置・マクロ・コンボ・接続管理・設定・診断に対応しています。
 
-確認済みのUF2はソース `ab81ec7b`、埋込ビルドIDは左右とも `3a990f06`。保存先は `output/firmware/ab81ec7b/` です。左右それぞれに対応するUF2を書き込みます。通常の更新で `settings_reset` は使いません（左セントラル版から右セントラル版へ初めて切り替える際など、左右ペアリングを作り直す場合のみ `settings_reset` を使います）。
+確認済みのUF2はソース `13c2bf7e`、埋込ビルドIDは左右とも `dcfe1294`。保存先は `output/firmware/13c2bf7e/` です。左右それぞれに対応するUF2を書き込みます。通常の更新で `settings_reset` は使いません（左セントラル版から右セントラル版へ初めて切り替える際など、左右ペアリングを作り直す場合のみ `settings_reset` を使います）。
 
 ## 接続
 
@@ -85,6 +85,6 @@ Bluetoothプロファイル、USB／BLEの出力優先、OS検出、接続先・
 
 `src/studio/` は固定ZMKのGATTトランスポートを限定的に置き換え、送信サイズをATT MTU−3以内に収め、送信待ち時の接続参照を解放します。中央側（右側）のみ適用し、USBや左側のStudioトランスポートは変更しません。これはブラウザの同じタブ内での再接続を保証する変更ではありません。出典は同ディレクトリの `UPSTREAM.md` に記録しています。
 
-確認済みのビルドは [Actions Run 47356153138](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47356153138)（ソース `ab81ec7b`、埋込ビルドID `3a990f06`）。UF2整合性、左右の実効設定（BLEコントローラパッチ・低遅延ホストBLE設定を含む）、Runtime MacroのDTS定義と右側メタデータ、既存キーマップ、実機でのUSB／Bluetooth通常動作・トラックボール・左パッド・LED同期・ディープスリープ復帰・BLE Studio併用を確認済みです。
+確認済みのビルドは [Actions Run 47647640601](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47647640601)（ソース `13c2bf7e`、埋込ビルドID `dcfe1294`）。UF2整合性、左右の実効設定（Zephyr BLEコントローラ3パッチ・ZMK #3522 split centralパッチ・低遅延ホストBLE設定を含む）、Runtime MacroのDTS定義と右側メタデータ、既存キーマップ、実機でのUSB／Bluetooth通常動作を確認済みです。
 
 開発時は `tools/dya-studio/verify_build.py` と各回帰テストを使います。個々の導入試験記録はGit履歴に残し、現在の利用方法はこのページを参照します。

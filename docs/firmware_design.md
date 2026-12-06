@@ -24,7 +24,7 @@
 - ビルド定義は [`build.yaml`](../build.yaml)。右側に `studio-rpc-usb-uart` を指定します。DYAのホストRPCは右側（セントラル）だけに組み込みます。
 - 右側のUSB HIDデバイス数は2。標準キーボード／マウスと独自の残量・更新機能を併用します。
 - split relayのデータ長は240バイト。左右のsplit用スタックは2048バイト。システムworkqueueは4096バイトです。
-- BLEコントローラは左右とも `CONFIG_BT_CTLR_ADVANCED_FEATURES=y` と `CONFIG_BT_CTLR_ASSERT_OVERHEAD_START=n` を設定し、CPU負荷で無線イベントが遅延した場合にassert停止せずスキップします。さらに `CMakeLists.txt` の遅延処理でZephyr 4.1 BLEコントローラへ上流修正2件（ZMK #3480 相当：`lll_conn.c` の `-EBUSY`→`-ECANCELED`、`radio.c` の `radio_disable()` 内 `radio_tmr_status_reset()`）を適用し、ホストBLEとsplitリンク同時通信時のprepare-pipeline溢れクラッシュを防止しています。
+- BLEコントローラは左右とも `CONFIG_BT_CTLR_ADVANCED_FEATURES=y` と `CONFIG_BT_CTLR_ASSERT_OVERHEAD_START=n` を設定し、CPU負荷で無線イベントが遅延した場合にassert停止せずスキップします。さらに `CMakeLists.txt` の遅延処理で、Zephyr 4.1 BLEコントローラへ上流修正3件（ZMK #3480 相当：`lll_conn.c` の `-EBUSY`→`-ECANCELED`、`radio.c` の `radio_disable()` 内 `radio_tmr_status_reset()`、および `b2aee46d1685` / upstream `c4171be9bd10`：`ull_conn.c` の `latency_upd` `DIV_ROUND_UP` 化）を左右へ適用し、右側（セントラル）のZMK本体へZMK #3522 / PR #3556 相当の修正（`split/bluetooth/central.c` で非ペリフェラル切断を除外し、`split/central.c` で `peripheral_battery_levels[]` の境界チェックを追加）を適用して、prepare-pipeline溢れ・接続更新タイミング違反・ホスト切断時のRAM境界外書き込みを防止しています。
 - 右側（セントラル）はBluetooth接続時のトラックボール応答性確保のため、ホスト向け接続パラメータを7.5ms（`CONFIG_BT_PERIPHERAL_PREF_MIN_INT=6`／`MAX_INT=6`）・`CONFIG_BT_PERIPHERAL_PREF_LATENCY=0` とし、送信バッファ（`BT_BUF_ACL_TX_COUNT=10`、`BT_BUF_EVT_RX_COUNT=12`、`BT_L2CAP_TX_BUF_COUNT=10`）を拡張しています。
 - スリープは左右とも有効、初期値30分。各マトリックスがwake sourceで、トラックボールやパッドへの接触は復帰条件ではありません。DYAで保存した待機時間が初期値より優先されます。
 - GATTトランスポートは `src/studio/gatt_rpc_transport.c` を中央側（右側）だけに組み込み、ATT MTUに従った分割と接続参照の解放を補正しています。
@@ -57,7 +57,7 @@ BLE管理、活動設定の永続同期、接続先・OS別レイヤー、キー
 
 ## ビルドと検証
 
-確認済みのソースは `ab81ec7b`、埋込ビルドIDは左右とも `3a990f06`（[Actions Run 47356153138](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47356153138)）。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
+確認済みのソースは `13c2bf7e`、埋込ビルドIDは左右とも `dcfe1294`（[Actions Run 47647640601](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47647640601)）。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
 
 Actionsはローカルの再利用ワークフロー `.github/workflows/build-user-config.yml`（固定リビジョン `e5c9b691` ベース＋ELF/mapシンボル出力追加）を呼び出します。`tools/battery/verify_firmware.py` でUF2／HID、`tools/dya-studio/verify_build.py` で実効設定とDYA機能、`tools/battery/dev/verify_current.py` でキーマップを確認します。構成変更後は該当する実機確認も行います。
 
