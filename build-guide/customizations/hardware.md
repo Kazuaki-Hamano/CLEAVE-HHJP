@@ -1,34 +1,34 @@
 # ハードウェア
 
-[カスタマイズ記録](README.md) / [パッドの動作・調整](trackpad.md)
+[カスタマイズ記録](README.md) / [ポインティングの動作・調整](trackpad.md)
 
 ## 取り付けたもの
 
-左右それぞれのXIAO nRF52840 Plusに、Cirque **TM040040-2024-302**を1枚ずつ接続した。型番はTM040040。ファイル名などで使っていたMT040040表記とは区別する。
+当初は左右それぞれのXIAO nRF52840 PlusにCirque **TM040040-2024-302**を1枚ずつ接続していた。現在は、**左側をTM040040（トラックパッド）のまま維持**し、**右側をEM03センサーボード（PixArt PAW3212DB-TJDT、トラックボール）へ換装**して使用している。型番はTM040040。ファイル名などで使っていたMT040040表記とは区別する。
 
 - 購入先例：[MOUSER：TM040040-2024-302](https://www.mouser.jp/ja/ProductDetail/Cirque/TM040040-2024-302?qs=wd5RIQLrsJgMzmw571gvDw%3D%3D)
 - [Cirque仕様書](https://www.mouser.com/pdfdocs/TM040040_SPI-I2C-PINNTrackpad_SPEC1-21.pdf)
 - [XIAO nRF52840 Plusの表面端子](https://wiki.seeedstudio.com/XIAO_BLE/#xiao-nrf52840-plus-front)
 
-パッド裏面のランドに直接はんだ付けし、XIAO側も見えている表面のランドを使用。基板に密着しているXIAOを取り外す必要はなかった。
+パッド裏面のランドに直接はんだ付けし、XIAO側も見えている表面のランドを使用。基板に密着しているXIAOを取り外す必要はなかった。右側のEM03も、同じXIAO表面の追加GPIOを再利用して接続している。
 
 <!-- 写真：左右の取り付け状態、パッド裏面とXIAO表面の配線 -->
 
 ## 配線と色
 
-端子の割り当ては左右共通。ケーブル色だけ一部異なる。
+XIAO側の端子割り当ては左右共通。EM03（PAW3212）では既存のSPI配線のうち GND / 3V3 / D12（MOTION） / D17（SCLK） / D19（SDIO）をGPIOビットバングとして流用している（NCSはEM03基板上のR11でGND固定、CON5の2〜5番のRGB LEDピンは未接続）。
 
-| パッド端子 | XIAO | GPIO | 右の色 | 左の色 |
-|---|---|---|---|---|
-| GND | GND | — | 黒 | 黒 |
-| VDD | 3V3 | — | 赤 | 白 |
-| SS / CS | D11 | P0.15 | 茶 | 灰 |
-| DR | D12 | P0.19 | 橙 | 紫 |
-| SCK | D17 | P1.03 | 黄 | 黄 |
-| SO / MISO | D18 | P1.05 | 緑 | 緑 |
-| SI / MOSI | D19 | P1.07 | 青 | 青 |
+| パッド端子 | XIAO | GPIO | 右TM040040の色 | 左TM040040の色 | 右EM03の色 | EM03 CON5 |
+|---|---|---|---|---|---|---|
+| GND | GND | — | 黒 | 黒 | 黒 | 1, 9 |
+| VDD | 3V3 | — | 赤 | 白 | 白 | 10 |
+| SS / CS | D11 | P0.15 | 茶 | 灰 | 赤 | |
+| DR / MOTION | D12 | P0.19 | 橙 | 紫 | 紫 | 8 |
+| SCK / SCLK | D17 | P1.03 | 黄 | 黄 | 黄 | 6 |
+| SO / MISO | D18 | P1.05 | 緑 | 緑 | 緑 | |
+| SI / MOSI / SDIO | D19 | P1.07 | 青 | 青 | 青 | 7 |
 
-電源はXIAOの3V3とGND。VDDにBAT+や5VのVBUSは使わない。SPI接続なのでR1は取り付けたまま。B1/B2/B3、SCL/SDA、FFCコネクタは使用していない。
+電源はXIAOの3V3とGND。VDDにBAT+や5VのVBUSは使わない。TM040040はSPI接続なのでR1は取り付けたまま。B1/B2/B3、SCL/SDA、FFCコネクタは使用していない。
 
 XIAOをUSB端子が上、シールド面が手前になる向きで見ると、追加GPIOの表面ランドは次の位置。
 
@@ -44,7 +44,7 @@ XIAOをUSB端子が上、シールド面が手前になる向きで見ると、�
 
 ## 薄型トラックパッドケース
 
-コンセプトは薄型と左右トラックパッドの追加。STLは[models/slim_trackpad_case](../../models/slim_trackpad_case/)に置く。ファイル名の共通接頭辞は `slim_trackpad_case-`。
+コンセプトは薄型と左右ポインティングデバイスの追加。STLは[models/slim_trackpad_case](../../models/slim_trackpad_case/)に置く。ファイル名の共通接頭辞は `slim_trackpad_case-`。
 
 | 部品 | 左 | 右 |
 |---|---|---|

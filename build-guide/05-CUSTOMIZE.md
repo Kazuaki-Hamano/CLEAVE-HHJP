@@ -8,11 +8,11 @@
 
 | 変更内容 | ガイド |
 |---|---|
-| TM040040タッチパッドの後付け | [取り付けガイド](06-TRACKPAD.md)。部材・左右の配線・書き込み・動作確認 |
-| 左右パッドの操作とLANG2・旧LANG1長押しFn | [完成後の使い方](04-USAGE.md#タッチパッド) |
-| カーソル速度・加速・スクロール量の調整 | [Windowsアプリのタッチパッド設定](../tools/battery/trackpad-settings.md) |
+| トラックボール（EM03 PAW3212）・トラックパッド（TM040040）の後付け | [取り付け記録](06-TRACKPAD.md)。部材・左右の配線・薄型ケース |
+| 左右ポインティング操作とLANG2・旧LANG1長押しFn | [完成後の使い方](04-USAGE.md#タッチパッド) |
+| カーソル速度・加速・向き・CPI・スクロール量の調整 | [DYA Studioでのポインティング設定](../tools/battery/trackpad-settings.md) |
 
-タッチパッドの追加は任意です。元のキーボードの組み立て手順に加えて、取り付ける場合だけ対応するガイドを参照してください。
+ポインティングデバイスの追加は任意です。元のキーボードの組み立て手順に加えて、取り付ける場合だけ対応するガイドを参照してください。
 
 > [!NOTE]
 > 初期キーマップのまま使う場合、このガイドの作業は必須ではありません。
@@ -31,7 +31,7 @@
 
 | 方法 | 向いている変更 | 特徴 |
 |---|---|---|
-| ZMK Studio | キー割り当ての変更、既存レイヤー内の編集 | ファームウェアを再ビルドせずに変更できます。 |
+| ZMK Studio / DYA Studio | キー割り当ての変更、既存レイヤー内の編集、マクロ・コンボ・カスタム設定 | ファームウェアを再ビルドせずに変更できます。 |
 | フォークして変更 | 初期キーマップ変更、レイヤー構成の変更、マクロやコンボの追加、スリープ時間やBluetooth設定の変更 | リポジトリ上の設定ファイルを編集し、GitHub ActionsでUF2ファイルを生成します。 |
 
 ### できることの比較
@@ -49,21 +49,21 @@ ZMK Studioで変更できる内容と、フォークが必要な内容の目安�
 | スリープ時間、Bluetooth接続数、BLE出力などを変更 |  | ◯ |
 
 > [!IMPORTANT]
-> ZMK Studioで保存した設定はキーボード本体の永続化領域に保存されます。
-> その後に`cleave_hhjp.keymap`を変更したファームウェアを書き込んでも、ZMK Studioで保存した内容が優先される場合があります。
-> ファームウェア側の初期キーマップに戻したい場合は、ZMK StudioのRestore Stock Settingsを実行するか、必要に応じて`settings_reset`用ファームウェアを書き込んでから左右用のUF2を書き込み直してください。
+> ZMK Studio / DYA Studioで保存した設定はキーボード本体の永続化領域に保存されます。
+> その後に`cleave_hhjp.keymap`を変更したファームウェアを書き込んでも、Studioで保存した内容が優先される場合があります。
+> ファームウェア側の初期キーマップに戻したい場合は、StudioのRestore Stock Settingsを実行するか、必要に応じて`settings_reset`用ファームウェアを書き込んでから左右用のUF2を書き込み直してください。
 
 ## ZMK Studioで変更する
 
-以下の手順で、左側キーボードをZMK Studioに接続してキーマップを変更します。
+以下の手順で、右側キーボード（親機）を[DYA Studio](https://studio.dya.cormoran.works/)（またはZMK Studio）に接続してキーマップを変更します。DYA Studioの追加機能（マクロ・コンボ・ポインティング調整・BLE接続等）の詳細は[DYA Studioガイド](../docs/dya-studio.md)を参照してください。
 
 > [!NOTE]
-> CLEAVE HHJPではZMK Studioを左側キーボードで使用します。右側キーボードをUSB接続してもZMK Studioでは変更できません。
+> このフォークの右セントラル構成では、StudioのUSB接続は**右側キーボード**で行います。左側キーボード（子機）をUSB接続してもStudioでは変更できません。
 
 ### 手順
 
-1. 左側キーボードをUSB Type-CケーブルでPCに接続します。
-2. [ZMK Studio](https://zmk.studio)を開きます。通常はブラウザ版を使用します。
+1. 右側キーボードをUSB Type-CケーブルでPCに接続します（BLE接続する場合は、PCと接続した状態で `Fn` + `\|` を押します）。
+2. [DYA Studio](https://studio.dya.cormoran.works/)（または[ZMK Studio](https://zmk.studio)）を開きます。通常はブラウザ版を使用します。
 3. `Connect`から`CLEAVE HHJP`を選択します。
 4. キーマップを変更して保存します。
 5. USBケーブルを抜き、Bluetooth接続で変更後のキーが動作することを確認します。
@@ -154,14 +154,14 @@ GitHub上で直接ファイルを編集する場合は、Gitのコマンド操�
 | キーを入れ替えたい | [`cleave_hhjp.keymap`](../config/cleave_hhjp.keymap) | はじめて向け | まずはこのファイルだけを変更します。 |
 | Fnレイヤーの割り当てを変えたい | [`cleave_hhjp.keymap`](../config/cleave_hhjp.keymap) | はじめて向け | `fn_layer`内の割り当てを変更します。 |
 | スリープ時間などを変えたい | 読み込まれる側の `.conf` | 中級 | 共通名ファイルの編集だけでは反映されません。ActionsのマージログとKconfigを確認します。 |
-| 左右別の設定を変えたい | [`cleave_hhjp_left.conf`](../config/boards/shields/cleave_hhjp/cleave_hhjp_left.conf) | 中級 | 右側専用 `.conf` は現状ありません。必要なら追加し、読み込みを確認します。 |
+| 左右別の設定を変えたい | [`cleave_hhjp_right.conf`](../config/boards/shields/cleave_hhjp/cleave_hhjp_right.conf) / [`cleave_hhjp_left.conf`](../config/boards/shields/cleave_hhjp/cleave_hhjp_left.conf) | 中級 | 右側がセントラル、左側がペリフェラルです。 |
 | 配線やマトリックスを変えたい | [`cleave_hhjp_left.overlay`](../config/boards/shields/cleave_hhjp/cleave_hhjp_left.overlay) / [`cleave_hhjp_right.overlay`](../config/boards/shields/cleave_hhjp/cleave_hhjp_right.overlay) | 上級 | 通常のカスタマイズでは触りません。 |
 | ビルド対象を変えたい | [`build.yaml`](../build.yaml) | 上級 | 生成するUF2の種類を変える場合に編集します。 |
 | ZMKや関連モジュールの依存を変えたい | [`west.yml`](../config/west.yml) | 上級 | 通常のキーマップ変更では触りません。 |
 
 ### キーマップ変更の考え方
 
-キーマップは`config/cleave_hhjp.keymap`の`keymap`ノード内で定義されています。このフォークには`default_layer`と`fn_layer`の2レイヤーがあります。LANG2・右Space直後の旧LANG1位置の200ms長押し、または専用FnキーでFnを使います。旧マウスレイヤーは削除済みです。右Space直後の短押しはINT4、隣のKanaはLANG1を送ります。詳細は[基本操作](04-USAGE.md#基本操作)と[タッチパッド設定](../tools/battery/trackpad-settings.md)を参照してください。
+キーマップは`config/cleave_hhjp.keymap`の`keymap`ノード内で定義されています。このフォークには`default_layer`と`fn_layer`の2レイヤーがあります。LANG2・右Space直後の旧LANG1位置の200ms長押し、または専用FnキーでFnを使います。旧マウスレイヤーは削除済みです。右Space直後の短押しはINT4、隣のKanaはLANG1を送ります。詳細は[基本操作](04-USAGE.md#基本操作)と[トラックボール・タッチパッド設定](../tools/battery/trackpad-settings.md)を参照してください。
 
 主な記法は以下の通りです。
 
@@ -204,11 +204,11 @@ ZMK Studioで保存した設定を消してファームウェア側の初期キ�
 
 ### ZMK Studioに表示されない
 
-- 左側キーボードをUSB接続しているか確認します。右側キーボードを接続してもZMK Studio用のデバイスとしては使用しません。
+- 右側キーボード（親機）をUSB接続しているか確認します。左側キーボード（子機）を接続してもStudio用のデバイスとしては使用しません。
 - USB Type-Cケーブルがデータ通信に対応しているか確認します。
-- ブラウザでZMK StudioにUSBシリアルポートへのアクセスを許可しているか確認します。
+- ブラウザでStudioにUSBシリアルポートへのアクセスを許可しているか確認します。
 - ブラウザ版で接続できない場合は、[ZMK Studioのダウンロードページ](https://zmk.studio/download)からクライアント版をインストールして試します。
-- うまく接続できない場合は、USBケーブルを抜き差しして左側キーボードを再接続してから、再度`Connect`を試します。
+- うまく接続できない場合は、USBケーブルを抜き差しして右側キーボードを再接続してから、再度`Connect`を試します。
 
 ### ファームウェアを書き込んだのにキーマップが変わらない
 

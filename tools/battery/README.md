@@ -1,6 +1,6 @@
 # ファームウェア検証・診断ツール
 
-独自Windowsアプリは廃止・削除しました。EXEの作成・配布・トレイ常駐・アプリからの書き込み機能はありません。キー・マクロ・トラックパッド設定は[DYA Studio](../../docs/dya-studio.md)を使用します。
+独自Windowsアプリは廃止・削除しました。EXEの作成・配布・トレイ常駐・アプリからの書き込み機能はありません。キー・マクロ・トラックボール／トラックパッド設定は[DYA Studio](../../docs/dya-studio.md)を使用します。
 
 ## 残すツール
 
@@ -24,4 +24,4 @@ python -m pip install -r tools/battery/requirements.txt
 python tools/battery/battery_diagnostics.py --duration 600
 ```
 
-左側をUSB接続して使用します。診断ツールのEXE版は削除しました。通常の設定変更にはDYA Studioを使用します。
+右側（親機）をUSB接続して使用します。診断ツールのEXE版は削除しました。通常の設定変更にはDYA Studioを使用します。
