@@ -63,6 +63,14 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         assert "CLEAVE BLE controller patches applied:" in config, (side, "missing BLE controller patches")
         assert re.search(r"Building C object [^\n]*cleave_bt_ctlr_patches/lll_conn[.]c[.]obj", config), (side, "missing patched lll_conn.c")
         assert re.search(r"Building C object [^\n]*cleave_bt_ctlr_patches/radio[.]c[.]obj", config), (side, "missing patched radio.c")
+        assert re.search(r"Building C object [^\n]*cleave_bt_ctlr_patches/ull_conn[.]c[.]obj", config), (side, "missing patched ull_conn.c")
+        assert not re.search(r"Building C object [^\n]*ll_sw/ull_conn[.]c[.]obj", config), (side, "unpatched ull_conn.c compiled")
+        assert ("CLEAVE ZMK split central patches applied:" in config) == is_central, (side, "ZMK split central patch mismatch")
+        if is_central:
+            assert re.search(r"Building C object [^\n]*cleave_zmk_patches/split_central[.]c[.]obj", config), (side, "missing patched split_central.c")
+            assert re.search(r"Building C object [^\n]*cleave_zmk_patches/split_ble_central[.]c[.]obj", config), (side, "missing patched split_ble_central.c")
+            assert not re.search(r"Building C object [^\n]*src/split/central[.]c[.]obj", config), (side, "unpatched split/central.c compiled")
+            assert not re.search(r"Building C object [^\n]*src/split/bluetooth/central[.]c[.]obj", config), (side, "unpatched split/bluetooth/central.c compiled")
         assert bool(re.search(r"(?m) CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y$", config)) == is_central, (side, "wrong split role")
         if side == peripheral_side:
             assert re.search(r"(?m) CONFIG_BT_MAX_CONN=1$", config), "Left must remain a single-link peripheral"
@@ -228,7 +236,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
                 assert (namespace in payload) == is_central, (side, namespace)
         if "--host-layers" in sys.argv:
             dts_entry = next(n for n in logs.namelist() if side in n and "Devicetree file" in n)
-            dts = logs.read(dts_entry).decode()
+            dts = "\n".join(line.split("Z ", 1)[-1] for line in logs.read(dts_entry).decode().splitlines())
             for slot in range(1, 5):
                 node = re.search(r"host_slot_" + str(slot) + r"\s*\{(.*?)\};", dts, re.S)
                 assert node and 'status = "disabled"' in node[1], (side, slot)
@@ -236,7 +244,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
                 assert bindings and len(re.findall(r"&trans\b", bindings[1])) == 70, (side, slot)
         if "--runtime-macro" in sys.argv:
             dts_entry = next(n for n in logs.namelist() if side in n and "Devicetree file" in n)
-            dts = logs.read(dts_entry).decode()
+            dts = "\n".join(line.split("Z ", 1)[-1] for line in logs.read(dts_entry).decode().splitlines())
             assert 'compatible = "cormoran,zmk-behavior-runtime-macro"' in dts, (side, "missing macro behavior node")
             assert 'display-name = "Runtime Macro"' in dts, (side, "missing macro display name")
             if is_central:

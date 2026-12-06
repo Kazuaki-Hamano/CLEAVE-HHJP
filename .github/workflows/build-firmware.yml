@@ -20,6 +20,7 @@ on:
       - chore/elf-symbol-artifacts
       - feature/paw3212-trackball
       - feature/right-central
+      - fix/ble-stability-backports
     paths:
       - 'config/**'
       - 'src/**'
