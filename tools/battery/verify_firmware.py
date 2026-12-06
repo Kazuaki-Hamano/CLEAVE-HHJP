@@ -22,7 +22,7 @@ for path in root.glob('*.uf2'):
         payloads[index] = block[32:32 + size]
     assert len(payloads) == count
     payload = b''.join(payloads[i] for i in range(count))
-    if 'left' in path.name:
+    if 'right' in path.name:
         for label, signature in {
             'keyboard HID': '05010906a101',
             'mouse HID': '05010902a101',
@@ -35,7 +35,7 @@ for path in root.glob('*.uf2'):
     checksums[path.name] = {'sha256': hashlib.sha256(data).hexdigest(), 'bytes': len(data)}
 
 logs = zipfile.ZipFile(root / 'build-logs.zip')
-config_name = next(n for n in logs.namelist() if 'left' in n and 'Kconfig file' in n)
+config_name = next(n for n in logs.namelist() if 'right' in n and 'Kconfig file' in n)
 config = logs.read(config_name).decode()
 for value in ('CONFIG_ZMK_SPLIT_BLE_CENTRAL_BATTERY_LEVEL_FETCHING=y',
               'CONFIG_ZMK_BATTERY_REPORTING=y', 'CONFIG_USB_HID_DEVICE_COUNT=2',

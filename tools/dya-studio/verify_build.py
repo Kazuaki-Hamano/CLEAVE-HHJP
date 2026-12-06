@@ -10,14 +10,16 @@ import sys
 import zipfile
 
 root = Path(sys.argv[1])
-sleep_timeout_ms = next((int(arg.split("=", 1)[1]) for arg in sys.argv[2:] if arg.startswith("--sleep-timeout-ms=")), 60000)
+sleep_timeout_ms = next((int(arg.split("=", 1)[1]) for arg in sys.argv[2:] if arg.startswith("--sleep-timeout-ms=")), 1800000)
+central_side = "right"
+peripheral_side = "left"
 common = (
     "CONFIG_ZMK_SPLIT_RELAY_EVENT=y",
     "CONFIG_ZMK_SPLIT_RELAY_EVENT_DATA_LEN=240",
     "CONFIG_ZMK_CUSTOM_SETTINGS=y",
     "CONFIG_ZMK_CUSTOM_SETTINGS_SPLIT_RPC_RELAY=y",
-    "CONFIG_CLEAVE_INPUT_PINNACLE=y",
     "CONFIG_ZMK_POINTING=y",
+    "CONFIG_BT_CTLR_ADVANCED_FEATURES=y",
 )
 central = (
     "CONFIG_ZMK_STUDIO=y",
@@ -32,10 +34,21 @@ central = (
     "CONFIG_ZMK_PHYSICAL_LAYOUTS_FEATURE_STUDIO_RPC=y",
     "CONFIG_ZMK_CUSTOM_SETTINGS_STUDIO_RPC=y",
     "CONFIG_USB_HID_DEVICE_COUNT=2",
+    "CONFIG_CLEAVE_INPUT_PAW3212=y",
+    "CONFIG_BT_PERIPHERAL_PREF_MIN_INT=6",
+    "CONFIG_BT_PERIPHERAL_PREF_MAX_INT=6",
+    "CONFIG_BT_PERIPHERAL_PREF_LATENCY=0",
+    "CONFIG_BT_BUF_ACL_TX_COUNT=10",
+    "CONFIG_BT_BUF_EVT_RX_COUNT=12",
+    "CONFIG_BT_L2CAP_TX_BUF_COUNT=10",
+)
+peripheral = (
+    "CONFIG_CLEAVE_INPUT_PINNACLE=y",
 )
 identities = {}
 with zipfile.ZipFile(root / "build-logs.zip") as logs:
     for side in ("left", "right"):
+        is_central = side == central_side
         config_entry = next(n for n in logs.namelist() if side in n and "Kconfig file" in n)
         config = logs.read(config_entry).decode()
         # Kconfig dumps contain settings; CMake messages and compiled object names
@@ -43,21 +56,25 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         build_entry = next(n for n in logs.namelist()
                            if side in n and "/" in n and "West Build (" in n)
         config += "\n" + logs.read(build_entry).decode()
-        for setting in common + (central if side == "left" else ()):
+        for setting in common + (central if is_central else peripheral):
             assert re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
         assert not re.search(r"(?m) CONFIG_INPUT_PINNACLE=y$", config), "Upstream driver must not replace CLEAVE driver"
-        assert bool(re.search(r"(?m) CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y$", config)) == (side == "left"), (side, "wrong split role")
-        if side == "right":
-            assert re.search(r"(?m) CONFIG_BT_MAX_CONN=1$", config), "Right must remain a single-link peripheral"
-        stack_setting = "CONFIG_ZMK_SPLIT_BLE_CENTRAL_SPLIT_RUN_STACK_SIZE" if side == "left" else "CONFIG_ZMK_SPLIT_BLE_PERIPHERAL_STACK_SIZE"
+        assert not re.search(r"(?m) CONFIG_BT_CTLR_ASSERT_OVERHEAD_START=y$", config), (side, "overhead assert must stay disabled")
+        assert "CLEAVE BLE controller patches applied:" in config, (side, "missing BLE controller patches")
+        assert re.search(r"Building C object [^\n]*cleave_bt_ctlr_patches/lll_conn[.]c[.]obj", config), (side, "missing patched lll_conn.c")
+        assert re.search(r"Building C object [^\n]*cleave_bt_ctlr_patches/radio[.]c[.]obj", config), (side, "missing patched radio.c")
+        assert bool(re.search(r"(?m) CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y$", config)) == is_central, (side, "wrong split role")
+        if side == peripheral_side:
+            assert re.search(r"(?m) CONFIG_BT_MAX_CONN=1$", config), "Left must remain a single-link peripheral"
+        stack_setting = "CONFIG_ZMK_SPLIT_BLE_CENTRAL_SPLIT_RUN_STACK_SIZE" if is_central else "CONFIG_ZMK_SPLIT_BLE_PERIPHERAL_STACK_SIZE"
         stack = int(re.search(r"(?m) " + stack_setting + r"=(\d+)$", config)[1])
         if "--stack-trial" in sys.argv:
             assert stack == 2048, (side, stack_setting, stack)
         print(side, "split worker stack:", stack)
         if "--ble-transport-fix" in sys.argv:
-            assert ("CLEAVE Studio GATT override:" in config) == (side == "left"), (side, "transport replacement")
+            assert ("CLEAVE Studio GATT override:" in config) == is_central, (side, "transport replacement")
             objects = re.findall(r"Building C object [^\n]*gatt_rpc_transport[.]c[.]obj", config)
-            assert len(objects) == (1 if side == "left" else 0), (side, "duplicate or missing GATT object", objects)
+            assert len(objects) == (1 if is_central else 0), (side, "duplicate or missing GATT object", objects)
             print(side, "single role-correct patched GATT transport: PASS")
         if "--awake-led" in sys.argv:
             assert "CLEAVE awake battery LED override:" in config, (side, "missing LED override")
@@ -91,9 +108,9 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
             print(side, "PWM1 RGB channels, 1kHz, polarity and CHG/GPIO isolation: PASS")
         if "--ble-discovery" in sys.argv:
             for setting in ("CONFIG_ZMK_STUDIO_TRANSPORT_BLE=y", "CONFIG_ZMK_STUDIO_TRANSPORT_UART=y"):
-                assert bool(re.search(r"(?m) " + re.escape(setting) + r"$", config)) == (side == "left"), (side, setting)
+                assert bool(re.search(r"(?m) " + re.escape(setting) + r"$", config)) == is_central, (side, setting)
             assert not re.search(r"(?m) CONFIG_ZMK_STUDIO_LOCK_BLE_DIRECT_ADVERTISING_ON_UNLOCK=y$", config), (side, "unbounded unlock advertising")
-            if side == "left":
+            if is_central:
                 assert "studio_ble_discovery.c" in config and "gatt_rpc_transport.c" in config
                 dts_entry = next(n for n in logs.namelist() if side in n and "Devicetree file" in n)
                 dts = "\n".join(line.split("Z ", 1)[-1] for line in logs.read(dts_entry).decode().splitlines())
@@ -105,10 +122,10 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         if "--host-layers" in sys.argv:
             host_features = ("CONFIG_ZMK_OS_DETECTION=y", "CONFIG_ZMK_OS_DETECTION_STUDIO_RPC=y", "CONFIG_ZMK_OS_DETECTION_USB=y", "CONFIG_ZMK_OS_DETECTION_BLE=y", "CONFIG_ZMK_DEFAULT_LAYER=y", "CONFIG_ZMK_DEFAULT_LAYER_STUDIO_RPC=y", "CONFIG_ZMK_DEFAULT_LAYER_OS_DETECTION=y")
             for setting in host_features:
-                assert bool(re.search(r"(?m) " + re.escape(setting) + r"$", config)) == (side == "left"), (side, setting)
+                assert bool(re.search(r"(?m) " + re.escape(setting) + r"$", config)) == is_central, (side, setting)
             for setting in ("CONFIG_ZMK_OS_DETECTION_LAYER_AUTO_SWITCH=y", "CONFIG_ZMK_OS_DETECTION_BLE_GATT_CLIENT_PROBE=y", "CONFIG_ZMK_OS_DETECTION_TEST_INJECT=y"):
                 assert not re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
-            if side == "left":
+            if is_central:
                 assert re.search(r"(?m) CONFIG_ZMK_KEYMAP_LAYER_REORDERING=y$", config), "Studio layer slots require layer reordering"
                 for unit in ("os_detection_usb.c", "os_detection_ble.c", "os_detection_settings.c", "default_layer.c", "default_layer_handler.c"):
                     assert unit in config, unit
@@ -120,7 +137,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
                 assert not re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
             for unit in ("watchdog_freeze.c", "watchdog_fatal.c", "watchdog_relay.c"):
                 assert unit in config, (side, unit)
-            if side == "left":
+            if is_central:
                 for setting in ("CONFIG_ZMK_WATCHDOG_STUDIO_RPC=y", "CONFIG_ZMK_WATCHDOG_STUDIO_RPC_UNSECURED=y", "CONFIG_ZMK_DEVTOOL=y", "CONFIG_ZMK_DEVTOOL_STUDIO_RPC=y", "CONFIG_ZMK_DEVTOOL_STACK_USAGE=y", "CONFIG_THREAD_MONITOR=y", "CONFIG_THREAD_STACK_INFO=y", "CONFIG_THREAD_NAME=y", "CONFIG_INIT_STACKS=y"):
                     assert re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
                 assert "devtool_stack.c" in config
@@ -136,7 +153,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
             if "--stability" not in sys.argv:
                 for feature in ("CONFIG_ZMK_WATCHDOG=y", "CONFIG_ZMK_DEVTOOL=y"):
                     assert not re.search(r"(?m) " + re.escape(feature) + r"$", config), (side, feature)
-            if side == "left":
+            if is_central:
                 for setting in ("CONFIG_ZMK_DEVICE_INFO=y", "CONFIG_ZMK_DEVICE_INFO_STUDIO_RPC=y", "CONFIG_HWINFO=y", "CONFIG_ZMK_KSCAN_DIAGNOSTICS_STUDIO_RPC=y", "CONFIG_ZMK_KSCAN_DIAGNOSTICS_STUDIO_RPC_UNSECURED=y"):
                     assert re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
                 assert not re.search(r"(?m) CONFIG_ZMK_DEVICE_INFO_STUDIO_RPC_REQUIRE_UNLOCK=y$", config)
@@ -146,20 +163,20 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
             print(side, "device/key diagnostics configuration and relay stack: PASS")
         if "--settings-sync" in sys.argv:
             assert "modules/settings-rpc/src/activity_store.c" in config, (side, "activity store missing")
-            if side == "left":
+            if is_central:
                 assert "modules/settings-rpc/src/activity_sync.c" in config, "Durable outbox missing"
             print(side, "activity sync/store compiled: PASS")
-        if "--split-status" in sys.argv and side == "left":
+        if "--split-status" in sys.argv and is_central:
             assert "modules/ble-management/src/studio/ble_management_handler.c" in config, "Local status adapter was not compiled"
             print(side, "local BLE management status adapter compiled: PASS")
         if "--connection" in sys.argv:
-            if side == "left":
+            if is_central:
                 for setting in ("CONFIG_ZMK_BLE_MANAGEMENT=y", "CONFIG_ZMK_BLE_MANAGEMENT_STUDIO_RPC=y"):
                     assert re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
             else:
                 assert not re.search(r"(?m) CONFIG_ZMK_BLE_MANAGEMENT=y$", config), "BLE management must remain central-only"
             assert re.search(r"(?m) CONFIG_ZMK_IDLE_TIMEOUT=30000$", config), (side, "idle default changed")
-            for setting in (("CONFIG_ZMK_OS_DETECTION_LAYER_AUTO_SWITCH=y",) if "--host-layers" in sys.argv and side == "left" else ("CONFIG_ZMK_OS_DETECTION_LAYER_AUTO_SWITCH=y", "CONFIG_ZMK_DEFAULT_LAYER=y")):
+            for setting in (("CONFIG_ZMK_OS_DETECTION_LAYER_AUTO_SWITCH=y",) if "--host-layers" in sys.argv and is_central else ("CONFIG_ZMK_OS_DETECTION_LAYER_AUTO_SWITCH=y", "CONFIG_ZMK_DEFAULT_LAYER=y")):
                 assert not re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, "unexpected behavior change", setting)
             if "--deep-sleep" not in sys.argv:
                 assert not re.search(r"(?m) CONFIG_ZMK_SLEEP=y$", config), (side, "unexpected sleep enablement")
@@ -167,7 +184,7 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         if "--activity-settings" in sys.argv:
             for setting in ("CONFIG_ZMK_SETTINGS_RPC=y", "CONFIG_SETTINGS=y", "CONFIG_SETTINGS_NVS=y", "CONFIG_ZMK_SETTINGS_SAVE_DEBOUNCE=60000"):
                 assert re.search(r"(?m) " + re.escape(setting) + r"$", config), (side, setting)
-            assert bool(re.search(r"(?m) CONFIG_ZMK_SETTINGS_RPC_STUDIO=y$", config)) == (side == "left"), (side, "wrong settings RPC transport role")
+            assert bool(re.search(r"(?m) CONFIG_ZMK_SETTINGS_RPC_STUDIO=y$", config)) == is_central, (side, "wrong settings RPC transport role")
             print(side, "activity settings RPC and persistence: PASS")
         else:
             assert not re.search(r"(?m) CONFIG_ZMK_SETTINGS_RPC=y$", config), (side, "unexpected settings RPC")
@@ -183,32 +200,32 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
         payload = b"".join(data[i + 32:i + 32 + int.from_bytes(data[i + 16:i + 20], "little")] for i in range(0, len(data), 512))
         if "--trackpad-settings" in sys.argv:
             assert "tp_sens" not in logs.read(next(n for n in logs.namelist() if side in n and "Devicetree file" in n)).decode(), (side, "legacy sensitivity behavior remains")
-            names = (b"cleave_right_trackpad", b"cleave_left_scroll", b"speed_percent", b"acceleration_percent", b"max_gain_percent", b"native_scroll_percent", b"scroll_percent")
-            if side == "left":
+            names = (b"cleave_right_trackpad", b"cleave_left_scroll", b"speed_percent", b"acceleration_percent", b"max_gain_percent", b"native_scroll_percent", b"scroll_percent", b"rotation_deg", b"mirror_x", b"cpi_x", b"cpi_y")
+            if is_central:
                 for name in names:
                     assert name + b"\x00" in payload, (side, name)
                 assert bytes.fromhex("85070908951fb102") not in payload, "Legacy trackpad HID report remains"
             else:
                 assert b"cleave_right_trackpad\x00" not in payload, "Tuning must live on central only"
-            print(side, "role-specific DYA trackpad settings and retired legacy transport: PASS")
+            print(side, "role-specific DYA trackpad/trackball settings and retired legacy transport: PASS")
         if "--settings-sync" in sys.argv:
             assert b"activity/s\0" in payload, (side, "Activity persistence key missing")
-            assert (b"cleave_sync/activity\0" in payload) == (side == "left"), (side, "Outbox must be central-only")
+            assert (b"cleave_sync/activity\0" in payload) == is_central, (side, "Outbox must be central-only")
             print(side, "activity persistence/outbox image keys: PASS")
         if "--diagnostics" in sys.argv:
             for namespace in (b"zmk__device_info\0", b"cormoran__kscan_diagnostics\0"):
-                assert (namespace in payload) == (side == "left"), (side, namespace)
-            if side == "left":
+                assert (namespace in payload) == is_central, (side, namespace)
+            if is_central:
                 note = bytes.fromhex("040000001400000003000000474e5500")
-                assert payload.count(note) == 1, "Expected one GNU build-id note in left UF2"
+                assert payload.count(note) == 1, "Expected one GNU build-id note in central UF2"
                 offset = payload.index(note) + len(note)
                 print(side, "GNU build-id:", payload[offset:offset+20].hex())
         if "--stability" in sys.argv:
             for namespace in (b"cormoran__watchdog\0", b"cormoran__devtool\0"):
-                assert (namespace in payload) == (side == "left"), (side, namespace)
+                assert (namespace in payload) == is_central, (side, namespace)
         if "--host-layers" in sys.argv:
             for namespace in (b"cormoran__os_detection\0", b"cormoran__default_layer\0"):
-                assert (namespace in payload) == (side == "left"), (side, namespace)
+                assert (namespace in payload) == is_central, (side, namespace)
         if "--host-layers" in sys.argv:
             dts_entry = next(n for n in logs.namelist() if side in n and "Devicetree file" in n)
             dts = logs.read(dts_entry).decode()
@@ -222,13 +239,13 @@ with zipfile.ZipFile(root / "build-logs.zip") as logs:
             dts = logs.read(dts_entry).decode()
             assert 'compatible = "cormoran,zmk-behavior-runtime-macro"' in dts, (side, "missing macro behavior node")
             assert 'display-name = "Runtime Macro"' in dts, (side, "missing macro display name")
-            if side == "left":
+            if is_central:
                 assert "CONFIG_ZMK_BEHAVIOR_METADATA=y" in config
                 assert b"Runtime Macro\0" in payload, "Macro behavior metadata missing from central image"
             print(side, "runtime macro assignment definition: PASS")
         if "--pwm-led" in sys.argv:
-            assert (b"brightness_percent\0" in payload) == (side == "left"), (side, "LED setting metadata")
-            assert (b"cleave_led/saved\0" in payload) == (side == "right"), (side, "LED peripheral storage")
+            assert (b"brightness_percent\0" in payload) == is_central, (side, "LED setting metadata")
+            assert (b"cleave_led/saved\0" in payload) == (side == peripheral_side), (side, "LED peripheral storage")
         marker = re.search(rb"CLEAVE_HHJP_UPDATE1\|" + side.upper().encode() + rb"\|([0-9a-f]{8})", payload)
         assert marker, (side, "update identity missing")
         identities[side] = marker[1].decode()

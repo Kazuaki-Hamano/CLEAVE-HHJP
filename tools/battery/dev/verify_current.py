@@ -31,11 +31,12 @@ with zipfile.ZipFile(root / 'build-logs.zip') as logs:
         assert fn_bindings[43] == '&boot_hold 0x0 0x7001d', fn_bindings[43]
         assert fn_bindings[53] == '&boot_hold 0x0 0x70087', fn_bindings[53]
         assert fn_bindings[41] == '&studio_ble', fn_bindings[41]
-        if name == 'left':
+        if name == 'right':
             assert not re.search(r'fn_scroll\s*\{', dts), 'Fn must preserve right pointer movement'
-            assert not re.search(r'^\s*native-scroll;', dts, re.M)
+            assert 'compatible = "cleave,paw3212";' in dts, 'Right PAW3212 trackball missing'
         else:
-            assert re.search(r'^\s*native-scroll;', dts, re.M), 'Right ASIC wheel opt-in missing'
+            assert 'compatible = "cleave,pinnacle";' in dts, 'Left Cirque trackpad missing'
+            assert not re.search(r'^\s*native-scroll;', dts, re.M)
 
         print(name, 'INT5/Fn, INT4/Fn, Kana LANG1 and 200ms hold-tap: PASS', firmware.build)
 assert builds['left'] == builds['right']

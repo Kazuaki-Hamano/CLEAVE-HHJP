@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import struct
 
-SIDE_NAMES = ("左（親機）", "右（子機）")
+SIDE_NAMES = ("左（子機）", "右（親機）")
 
 @dataclass(frozen=True)
 class Firmware:
