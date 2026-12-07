@@ -22,6 +22,7 @@ on:
       - feature/right-central
       - fix/ble-stability-backports
       - feature/trackball-scroll
+      - fix/ble-mouse-coalesce
     paths:
       - 'config/**'
       - 'src/**'

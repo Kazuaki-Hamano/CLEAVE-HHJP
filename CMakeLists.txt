@@ -275,3 +275,48 @@ if((CONFIG_SHIELD_CLEAVE_HHJP_LEFT OR CONFIG_SHIELD_CLEAVE_HHJP_RIGHT) AND CONFI
   endfunction()
   cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cleave_patch_nordic_bt_ctlr)
 endif()
+
+# Coalesce BLE HOG mouse movement/scroll reports while a notification is in flight
+# so congested BLE links (e.g. HFP/eSCO headset coexistence) never accumulate
+# multi-packet cursor lag, while preserving button state transitions in order.
+if((CONFIG_SHIELD_CLEAVE_HHJP_LEFT OR CONFIG_SHIELD_CLEAVE_HHJP_RIGHT) AND CONFIG_ZMK_SPLIT_ROLE_CENTRAL AND CONFIG_ZMK_POINTING)
+  set_property(GLOBAL PROPERTY CLEAVE_HOG_COALESCE_INCLUDE "${CMAKE_CURRENT_LIST_DIR}/src")
+  function(cleave_patch_zmk_hog_mouse)
+    set(cleave_zmk_patch_dir "${CMAKE_BINARY_DIR}/cleave_zmk_patches")
+    file(MAKE_DIRECTORY "${cleave_zmk_patch_dir}")
+    set(cleave_hog_in "${CMAKE_SOURCE_DIR}/src/hog.c")
+    set(cleave_hog_out "${cleave_zmk_patch_dir}/hog.c")
+    file(READ "${cleave_hog_in}" cleave_hog_src)
+
+    set(cleave_hog_old "#if IS_ENABLED(CONFIG_ZMK_POINTING)\n\nK_MSGQ_DEFINE(zmk_hog_mouse_msgq, sizeof(struct zmk_hid_mouse_report_body),\n              CONFIG_ZMK_BLE_MOUSE_REPORT_QUEUE_SIZE, 4);\n\nvoid send_mouse_report_callback(struct k_work *work) {\n    struct zmk_hid_mouse_report_body report;\n    while (k_msgq_get(&zmk_hog_mouse_msgq, &report, K_NO_WAIT) == 0) {\n        struct bt_conn *conn = zmk_ble_active_profile_conn();\n        if (conn == NULL) {\n            return;\n        }\n\n        struct bt_gatt_notify_params notify_params = {\n            .attr = &hog_svc.attrs[13],\n            .data = &report,\n            .len = sizeof(report),\n        };\n\n        int err = bt_gatt_notify_cb(conn, &notify_params);\n        if (err == -EPERM) {\n            bt_conn_set_security(conn, BT_SECURITY_L2);\n        } else if (err) {\n            LOG_DBG(\"Error notifying %d\", err);\n        }\n\n        bt_conn_unref(conn);\n    }\n};\n\nK_WORK_DEFINE(hog_mouse_work, send_mouse_report_callback);\n\nint zmk_hog_send_mouse_report(struct zmk_hid_mouse_report_body *report) {\n    int err = k_msgq_put(&zmk_hog_mouse_msgq, report, K_MSEC(100));\n    if (err) {\n        switch (err) {\n        case -EAGAIN: {\n            LOG_WRN(\"Consumer message queue full, popping first message and queueing again\");\n            struct zmk_hid_mouse_report_body discarded_report;\n            k_msgq_get(&zmk_hog_mouse_msgq, &discarded_report, K_NO_WAIT);\n            return zmk_hog_send_mouse_report(report);\n        }\n        default:\n            LOG_WRN(\"Failed to queue mouse report to send (%d)\", err);\n            return err;\n        }\n    }\n\n    k_work_submit_to_queue(&hog_work_q, &hog_mouse_work);\n\n    return 0;\n};\n#endif // IS_ENABLED(CONFIG_ZMK_POINTING)")
+
+    set(cleave_hog_new "#if IS_ENABLED(CONFIG_ZMK_POINTING)\n#include \"hog_mouse_coalesce.h\"\n\nBUILD_ASSERT(sizeof(zmk_mouse_button_flags_t) == sizeof(uint8_t),\n             \"hog_mouse_coalesce expects 8-bit button flags\");\n\n#define CLEAVE_HOG_MOUSE_IN_FLIGHT_TIMEOUT_MS 200\n\nstatic struct k_spinlock hog_mouse_lock;\nstatic struct cleave_mouse_queue hog_mouse_queue;\nstatic bool hog_mouse_in_flight;\nstatic struct bt_conn *hog_mouse_in_flight_conn;\nstatic int64_t hog_mouse_in_flight_since;\n\nstatic void send_mouse_report_callback(struct k_work *work);\nK_WORK_DEFINE(hog_mouse_work, send_mouse_report_callback);\n\nstatic void mouse_notify_complete_cb(struct bt_conn *conn, void *user_data) {\n    ARG_UNUSED(user_data);\n    k_spinlock_key_t key = k_spin_lock(&hog_mouse_lock);\n    if (hog_mouse_in_flight && hog_mouse_in_flight_conn == conn) {\n        hog_mouse_in_flight = false;\n        hog_mouse_in_flight_conn = NULL;\n    }\n    bool more = hog_mouse_queue.count > 0;\n    k_spin_unlock(&hog_mouse_lock, key);\n    if (more) {\n        k_work_submit_to_queue(&hog_work_q, &hog_mouse_work);\n    }\n}\n\nstatic void hog_mouse_disconnected(struct bt_conn *conn, uint8_t reason) {\n    ARG_UNUSED(reason);\n    k_spinlock_key_t key = k_spin_lock(&hog_mouse_lock);\n    if (hog_mouse_in_flight_conn == conn) {\n        hog_mouse_in_flight = false;\n        hog_mouse_in_flight_conn = NULL;\n        cleave_mouse_queue_clear(&hog_mouse_queue);\n    }\n    k_spin_unlock(&hog_mouse_lock, key);\n}\n\nBT_CONN_CB_DEFINE(hog_mouse_conn_cb) = {\n    .disconnected = hog_mouse_disconnected,\n};\n\nstatic void send_mouse_report_callback(struct k_work *work) {\n    ARG_UNUSED(work);\n    struct bt_conn *conn = zmk_ble_active_profile_conn();\n    if (conn == NULL) {\n        k_spinlock_key_t key = k_spin_lock(&hog_mouse_lock);\n        hog_mouse_in_flight = false;\n        hog_mouse_in_flight_conn = NULL;\n        cleave_mouse_queue_clear(&hog_mouse_queue);\n        k_spin_unlock(&hog_mouse_lock, key);\n        return;\n    }\n\n    int64_t now = k_uptime_get();\n    struct cleave_mouse_report queued;\n    k_spinlock_key_t key = k_spin_lock(&hog_mouse_lock);\n    if (hog_mouse_in_flight) {\n        if (hog_mouse_in_flight_conn == conn &&\n            (now - hog_mouse_in_flight_since) < CLEAVE_HOG_MOUSE_IN_FLIGHT_TIMEOUT_MS) {\n            k_spin_unlock(&hog_mouse_lock, key);\n            bt_conn_unref(conn);\n            return;\n        }\n        hog_mouse_in_flight = false;\n        hog_mouse_in_flight_conn = NULL;\n    }\n    if (!cleave_mouse_queue_pop(&hog_mouse_queue, &queued)) {\n        k_spin_unlock(&hog_mouse_lock, key);\n        bt_conn_unref(conn);\n        return;\n    }\n    hog_mouse_in_flight = true;\n    hog_mouse_in_flight_conn = conn;\n    hog_mouse_in_flight_since = now;\n    k_spin_unlock(&hog_mouse_lock, key);\n\n    struct zmk_hid_mouse_report_body report = {\n        .buttons = queued.buttons,\n        .d_x = queued.d_x,\n        .d_y = queued.d_y,\n        .d_scroll_y = queued.d_scroll_y,\n        .d_scroll_x = queued.d_scroll_x,\n    };\n    struct bt_gatt_notify_params notify_params = {\n        .attr = &hog_svc.attrs[13],\n        .data = &report,\n        .len = sizeof(report),\n        .func = mouse_notify_complete_cb,\n    };\n\n    int err = bt_gatt_notify_cb(conn, &notify_params);\n    if (err) {\n        key = k_spin_lock(&hog_mouse_lock);\n        if (hog_mouse_in_flight && hog_mouse_in_flight_conn == conn) {\n            hog_mouse_in_flight = false;\n            hog_mouse_in_flight_conn = NULL;\n        }\n        k_spin_unlock(&hog_mouse_lock, key);\n        if (err == -EPERM) {\n            bt_conn_set_security(conn, BT_SECURITY_L2);\n        } else {\n            LOG_DBG(\"Error notifying %d\", err);\n        }\n    }\n\n    bt_conn_unref(conn);\n}\n\nint zmk_hog_send_mouse_report(struct zmk_hid_mouse_report_body *report) {\n    struct cleave_mouse_report r = {\n        .buttons = report->buttons,\n        .d_x = report->d_x,\n        .d_y = report->d_y,\n        .d_scroll_y = report->d_scroll_y,\n        .d_scroll_x = report->d_scroll_x,\n    };\n    int64_t now = k_uptime_get();\n    k_spinlock_key_t key = k_spin_lock(&hog_mouse_lock);\n    cleave_mouse_queue_push(&hog_mouse_queue, &r);\n    bool should_submit = !hog_mouse_in_flight ||\n        (now - hog_mouse_in_flight_since) >= CLEAVE_HOG_MOUSE_IN_FLIGHT_TIMEOUT_MS;\n    k_spin_unlock(&hog_mouse_lock, key);\n\n    if (should_submit) {\n        k_work_submit_to_queue(&hog_work_q, &hog_mouse_work);\n    }\n    return 0;\n}\n#endif // IS_ENABLED(CONFIG_ZMK_POINTING)")
+
+    string(FIND "${cleave_hog_src}" "${cleave_hog_old}" cleave_hog_pos)
+    if(cleave_hog_pos EQUAL -1)
+      message(FATAL_ERROR "Failed to match expected mouse report block in ${cleave_hog_in}")
+    endif()
+    string(REPLACE "${cleave_hog_old}" "${cleave_hog_new}" cleave_hog_src "${cleave_hog_src}")
+    file(WRITE "${cleave_hog_out}" "${cleave_hog_src}")
+
+    get_target_property(cleave_app_sources app SOURCES)
+    set(cleave_hog_count 0)
+    set(cleave_new_sources "")
+    foreach(cleave_source IN LISTS cleave_app_sources)
+      if(cleave_source MATCHES "(^|/)src/hog[.]c$")
+        math(EXPR cleave_hog_count "${cleave_hog_count} + 1")
+        list(APPEND cleave_new_sources "${cleave_hog_out}")
+      else()
+        list(APPEND cleave_new_sources "${cleave_source}")
+      endif()
+    endforeach()
+    if(NOT cleave_hog_count EQUAL 1)
+      message(FATAL_ERROR "Expected exactly one src/hog.c in app, got ${cleave_hog_count}")
+    endif()
+    set_property(TARGET app PROPERTY SOURCES "${cleave_new_sources}")
+    get_property(cleave_hog_inc GLOBAL PROPERTY CLEAVE_HOG_COALESCE_INCLUDE)
+    target_include_directories(app PRIVATE "${cleave_hog_inc}")
+    message(STATUS "CLEAVE BLE HOG mouse coalescing patch applied: ${cleave_hog_out}")
+  endfunction()
+  cmake_language(DEFER DIRECTORY "${CMAKE_SOURCE_DIR}" CALL cleave_patch_zmk_hog_mouse)
+endif()
