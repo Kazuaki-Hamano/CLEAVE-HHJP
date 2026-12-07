@@ -4,6 +4,7 @@
 #include "trackpad_settings.h"
 #include "trackpad_math.h"
 #include "trackball_scroll.h"
+#include "auto_mouse.h"
 #include <zmk/keymap.h>
 #include <zephyr/sys/atomic.h>
 #include "trackpad_navigation.h"
@@ -218,6 +219,9 @@ static int pointer_process(const struct device *dev, struct input_event *event,
             .last = now,
             .scrolling = scrolling,
         };
+    }
+    if (event->value != 0) {
+        cleave_auto_mouse_on_motion(cfg.auto_mouse != 0, now);
     }
     if (scrolling) {
         return pointer_scroll_process(pointer, &cfg, event, now);

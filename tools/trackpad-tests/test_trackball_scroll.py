@@ -33,6 +33,11 @@ stub = r"""
 #include "trackpad_math.h"
 #include "trackball_scroll.h"
 
+static void cleave_auto_mouse_on_motion(bool enabled, int64_t now) {
+    (void)enabled;
+    (void)now;
+}
+
 #define ARG_UNUSED(x) ((void)(x))
 #define CLAMP(val, lo, hi) ((val) < (lo) ? (lo) : ((val) > (hi) ? (hi) : (val)))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
@@ -62,7 +67,7 @@ struct device { void *data; };
 static int64_t fake_now = 1000;
 static int64_t k_uptime_get(void) { return fake_now; }
 
-static struct cleave_trackpad_config fake_cfg = {200, 0, 300, 1, 100, 100, 100, 0};
+static struct cleave_trackpad_config fake_cfg = {200, 0, 300, 1, 100, 100, 100, 0, 1};
 static uint32_t fake_gen = 1;
 void cleave_trackpad_get(struct cleave_trackpad_config *cfg, uint32_t *generation) {
     *cfg = fake_cfg;

@@ -19,32 +19,13 @@
 	input-processors = <&trackpad_local_control>;
 };
 
-/* Auto-mouse layer (Layer 2): activate on trackball motion for 800 ms,
- * ignore brief bumps right after typing, and keep active for mouse clicks,
- * modifiers, and trackball scroll. */
-&zip_temp_layer {
-	require-prior-idle-ms = <200>;
-	excluded-positions = <
-		29 /* LCTRL */
-		36 /* J (LCLK) */
-		37 /* K (RCLK) */
-		38 /* L (MCLK) */
-		42 /* LSHFT */
-		55 /* RSHFT */
-		57 /* LGUI */
-		58 /* Trackball Scroll */
-		59 /* LALT */
-		65 /* RALT */
-	>;
-};
-
 / {
 	/* Local trackball on the right central drives pointer movement directly.
 	 * Keep cursor movement available while Fn mouse buttons are held. */
 	trackball_local_listener: trackball_local_listener {
 		compatible = "zmk,input-listener";
 		device = <&trackball>;
-		input-processors = <&trackpad_speed>, <&zip_temp_layer 2 800>;
+		input-processors = <&trackpad_speed>;
 	};
 	trackpad_local_control: trackpad_local_control {
 		compatible = "cleave,input-processor-trackpad";

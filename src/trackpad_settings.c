@@ -38,10 +38,11 @@ TP_INT(right_maximum, "cleave_right_trackpad", "max_gain_percent", 300, 100, 800
 TP_INT(right_native_scroll, "cleave_right_trackpad", "native_scroll_percent", 100, 10, 400);
 TP_INT(right_scroll, "cleave_right_trackpad", "scroll_percent", 100, 10, 400);
 TP_INT(right_scroll_v_only, "cleave_right_trackpad", "scroll_vertical_only", 0, 0, 1);
+TP_INT(right_auto_mouse, "cleave_right_trackpad", "auto_mouse_layer", 1, 0, 1);
 TP_INT(left_scroll, "cleave_left_scroll", "scroll_percent", 100, 10, 400);
 
 static struct k_spinlock config_lock;
-static struct cleave_trackpad_config config = {200, 0, 300, 1, 100, 100, 100, 0};
+static struct cleave_trackpad_config config = {200, 0, 300, 1, 100, 100, 100, 0, 1};
 static uint32_t right_generation = 1, left_generation = 1;
 struct setting_field {
     const struct zmk_custom_setting *setting;
@@ -55,6 +56,7 @@ static const struct setting_field fields[] = {
     {&right_native_scroll, offsetof(struct cleave_trackpad_config, native_scroll), false},
     {&right_scroll, offsetof(struct cleave_trackpad_config, tb_scroll), false},
     {&right_scroll_v_only, offsetof(struct cleave_trackpad_config, tb_scroll_v_only), false},
+    {&right_auto_mouse, offsetof(struct cleave_trackpad_config, auto_mouse), false},
     {&left_scroll, offsetof(struct cleave_trackpad_config, scroll), true},
 };
 

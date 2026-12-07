@@ -5,7 +5,7 @@ import subprocess
 
 source = Path("src/trackpad_settings.c").read_text()
 settings = re.findall(r'TP_INT\(\w+, "([^"]+)", "([^"]+)"', source)
-assert len(settings) == 7
+assert len(settings) == 8
 # Zephyr 63363d92 settings.h: SETTINGS_MAX_DIR_DEPTH=8; MAX_NAME_LEN=8*depth.
 limit = 64
 for subsystem, key in settings:
