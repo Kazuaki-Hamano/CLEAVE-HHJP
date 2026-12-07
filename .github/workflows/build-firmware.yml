@@ -23,6 +23,7 @@ on:
       - fix/ble-stability-backports
       - feature/trackball-scroll
       - fix/ble-mouse-coalesce
+      - feature/auto-mouse-layer
     paths:
       - 'config/**'
       - 'src/**'

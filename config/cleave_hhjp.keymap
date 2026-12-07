@@ -146,19 +146,19 @@
 		};
 
 
-		/* Reserved Studio capacity; inactive until a layer is added in Studio.
-		 * Keep stable IDs 0 (Default) and 1 (Fn), including saved bindings. */
-		host_slot_1 {
-			status = "disabled";
-			display-name = "Host 1";
+		mouse_layer {
+			display-name = "Mouse";
 			bindings = <
-                &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans
-                &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans
-                &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans
-                &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans
-                &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans &trans
+    &trans &trans &trans &trans &trans &trans &trans                                           &trans &trans &trans &trans &trans &trans &trans &trans
+    &trans &trans &trans &trans &trans &trans                                                  &trans &trans &trans &trans &trans &trans &trans &trans
+    &trans &trans &trans &trans &trans &trans                                                  &trans &mkp LCLK &mkp RCLK &mkp MCLK &trans &trans &trans
+    &trans &trans &trans &trans &trans &trans                                                  &trans &trans &trans &trans &trans &trans &trans &trans
+    &trans &trans &trans &trans &trans &trans                                                  &trans &trans &trans &trans &trans &trans &trans &trans
 			>;
 		};
+
+		/* Reserved Studio capacity; inactive until a layer is added in Studio.
+		 * Keep stable IDs 0 (Default), 1 (Fn), and 2 (Mouse), including saved bindings. */
 		host_slot_2 {
 			status = "disabled";
 			display-name = "Host 2";

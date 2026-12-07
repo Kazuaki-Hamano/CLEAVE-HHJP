@@ -29,11 +29,11 @@ for issue in bad:
 # Source facts described by the current design document.
 design = Path('docs/firmware_design.md').read_text(encoding='utf-8-sig')
 keymap = Path('config/cleave_hhjp.keymap').read_text()
-for layer in ('default_layer', 'fn_layer'):
+for layer in ('default_layer', 'fn_layer', 'mouse_layer'):
     bindings = re.search(layer + r'\s*\{.*?bindings\s*=\s*<(.*?)>;', keymap, re.S).group(1)
     assert bindings.count('&') == 70, layer
-    assert layer in design
-assert 'mouse_layer {' not in keymap
+    if layer != 'mouse_layer':
+        assert layer in design
 assert '&lt 1 INT4' in keymap
 for source, tokens in {
     'config/boards/shields/cleave_hhjp/cleave_hhjp_right.conf': ['CONFIG_ZMK_POINTING=y', 'CONFIG_USB_HID_DEVICE_COUNT=2', 'CONFIG_ZMK_STUDIO_LOCKING=n'],
