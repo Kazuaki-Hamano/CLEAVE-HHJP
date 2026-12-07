@@ -6,13 +6,13 @@
 
 ## ドライバーと入力経路
 
-- 右側（PAW3212）：`src/paw3212/` にGPIOビットバング（半二重2線SPI）ドライバー `input_paw3212.c` と向き・CPI設定 `trackball_orientation.c` を実装しています。定義は `cleave_hhjp_trackball_paw3212.dtsi`。右セントラル上でローカル `trackball_local_listener` → `&trackpad_speed` → USB／BLEマウスへ直接出力するため、高頻度のポインタ移動をBLEのsplitリンク経由で転送しません。Fn中もカーソル移動を継続します。ディープスリープ後のPower-Down状態やリセット直後の3線初期状態からの確実な2線SPI同期（クリーン読出し優先＋最大16ステップ位相探索）と動作中セルフヒーリングを備えています。
+- 右側（PAW3212）：`src/paw3212/` にGPIOビットバング（半二重2線SPI）ドライバー `input_paw3212.c` と向き・CPI設定 `trackball_orientation.c` を実装しています。定義は `cleave_hhjp_trackball_paw3212.dtsi`。右セントラル上でローカル `trackball_local_listener` → `&trackpad_speed` → USB／BLEマウスへ直接出力するため、高頻度のポインタ移動をBLEのsplitリンク経由で転送しません。Fn中もカーソル移動を継続し、`&tb_scroll`（`src/trackball_scroll.c`）を押し続けている間は優勢軸ロック付き（または縦専用）スクロールへ切り替わります。ディープスリープ後のPower-Down状態やリセット直後の3線初期状態からの確実な2線SPI同期（クリーン読出し優先＋最大16ステップ位相探索）と動作中セルフヒーリングを備えています。
 - 左側（Cirque TM040040）：`src/pinnacle/` はpetejohanson/cirque-input-moduleの固定版を基に取り込んだドライバーです（出典・ローカル変更は同ディレクトリの `UPSTREAM.md` を参照）。ハードウェアSPI（1MHz）で接続し、`trackpad_split` → BLE → 右側セントラルの `trackpad_listener` → `&trackpad_local_control` で縦横スクロールとFn中の左右スワイプ（戻る／進む）を処理します。
 - Fn＋F／S／Dは左／右／中クリックです。
 - 右側をTM040040へ戻す場合は、`cleave_hhjp_right.overlay` で `cleave_hhjp_trackball_paw3212.dtsi` の代わりに `cleave_hhjp_trackpad_spi.dtsi` を読み込み、`&trackpad { native-scroll; };` を復元して `trackball_local_listener` の参照先を `&trackpad` に切り替えます。
 - TM040040側は感度1x、`sleep`、`y-invert` を使用し、Sleep Intervalは50です。左右の速度・端数状態を分離し、設定の計算・適用・保存は右側（セントラル）で一括管理します。
 - TM040040を右側に使う場合は、通常のタップクリック、チップ内蔵の右下端右クリック領域、チップ内蔵の右端スクロール（2本指スクロールではない）を利用できます。
-- 調整はDYA詳細設定の `cleave_left_scroll`／`cleave_right_trackpad`（PAW3212用の `rotation_deg`、`mirror_x`、`cpi_x`、`cpi_y` を含む）。旧Windows設定用のFeature 7は廃止しました。
+- 調整はDYA詳細設定の `cleave_left_scroll`／`cleave_right_trackpad`（右ホールドスクロール用の `scroll_percent`、`scroll_vertical_only`、PAW3212用の `rotation_deg`、`mirror_x`、`cpi_x`、`cpi_y` を含む）。旧Windows設定用のFeature 7は廃止しました。
 
 通常入力、右トラックボール（向き・CPI調整・USB／Bluetooth低遅延応答・ディープスリープ復帰含む）、左パッド、設定保存、スリープからの左右キー復帰、DYAのマクロ割り当て、BLE Studio併用時の安定動作はユーザー確認済みです。消費電流の実測は行っていません。
 

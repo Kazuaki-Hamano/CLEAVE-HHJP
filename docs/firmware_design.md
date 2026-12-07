@@ -35,7 +35,7 @@
 
 [`config/cleave_hhjp.keymap`](../config/cleave_hhjp.keymap) の `default_layer` と `fn_layer` は各70 bindingです。追加用の4レイヤー枠は初期状態では無効です。
 
-左右の専用Fnは `&mo 1`。旧LANG2位置は `&lt 1 INT5`、旧LANG1位置は `&lt 1 INT4`、独立Kanaは `&kp LANG1`。hold-tapは200ms、`tap-preferred`。Fn＋Ctrl＋1～5でBluetoothプロファイルを選択し（切替前に旧ホストへ `LCTRL` 解放を送るマクロ `bt_sel_rel0`〜`bt_sel_rel4` 経由）、Fn＋Ctrl＋Backspaceで現在のペアリングを消去します。Fn＋\|はDYAのBLE検出、Fn＋Z／\_は左右のUF2モード移行です。
+左右の専用Fnは `&mo 1`。旧LANG2位置は `&lt 1 INT5`、旧LANG1位置は `&lt 1 INT4`、独立Kanaは `&kp LANG1`。左最下段（位置58、旧2つ目の `LGUI`）はトラックボールホールドスクロールの `&tb_scroll`（`cleave,behavior-trackball-scroll`、DYA表示名 `Trackball Scroll`）。hold-tapは200ms、`tap-preferred`。Fn＋Ctrl＋1～5でBluetoothプロファイルを選択し（切替前に旧ホストへ `LCTRL` 解放を送るマクロ `bt_sel_rel0`〜`bt_sel_rel4` 経由）、Fn＋Ctrl＋Backspaceで現在のペアリングを消去します。Fn＋\|はDYAのBLE検出、Fn＋Z／\_は左右のUF2モード移行です。
 
 70位置のtransform、物理レイアウトとkscanは `cleave_hhjp.dtsi`、行列GPIOは左右overlayに定義します。右側は `col-offset=7` を維持しています。右側1～4段目の表示には実物と同じ段ずれを付けています。DYAに保存したキー配置はコンパイル時の初期配置より優先されます。
 
@@ -43,11 +43,11 @@ Runtime Macroは `<behaviors/runtime_macro.dtsi>` から `&rmacro <slot>` を公
 
 ## トラックパッド
 
-右側はEM03センサーボード（PixArt PAW3212DB-TJDT）を追加GPIOへビットバング接続（半二重2線SPI、`src/paw3212/`）し、ローカルの `trackball_local_listener` → `&trackpad_speed` で直接カーソル移動を処理します（BLE転送なし、Fn中もカーソル移動を継続）。PAW3212ドライバーはディープスリープ後のPower-Down状態やリセット直後の3線初期状態からの確実な同期（クリーン読出し優先＋16ステップ位相探索）、転送中のスケジューラロック、バックグラウンド再試行・動作中セルフヒーリングを備えています。左側はCirque TM040040を追加GPIOへSPI接続（`src/pinnacle/`）し、`trackpad_split` からBLE経由で右側の `trackpad_listener` → `&trackpad_local_control` へ送り、縦横スクロールとFn中の戻る／進むを処理します。Fn＋F／S／Dは左／右／中クリックです。
+右側はEM03センサーボード（PixArt PAW3212DB-TJDT）を追加GPIOへビットバング接続（半二重2線SPI、`src/paw3212/`）し、ローカルの `trackball_local_listener` → `&trackpad_speed` で直接カーソル移動を処理します（BLE転送なし、Fn中もカーソル移動を継続）。`&tb_scroll`（`src/trackball_scroll.c`）を押し続けている間は右トラックボールの移動をスクロールへ切り替え、優勢軸ロック（縦やや優先、約180msの停止でロック解除）または縦スクロール専用モードで出力します。PAW3212ドライバーはディープスリープ後のPower-Down状態やリセット直後の3線初期状態からの確実な同期（クリーン読出し優先＋16ステップ位相探索）、転送中のスケジューラロック、バックグラウンド再試行・動作中セルフヒーリングを備えています。左側はCirque TM040040を追加GPIOへSPI接続（`src/pinnacle/`）し、`trackpad_split` からBLE経由で右側の `trackpad_listener` → `&trackpad_local_control` へ送り、縦横スクロールとFn中の戻る／進むを処理します。Fn＋F／S／Dは左／右／中クリックです。
 
 右側をCirque TM040040へ戻す場合は、`cleave_hhjp_right.overlay` で `cleave_hhjp_trackball_paw3212.dtsi` の代わりに `cleave_hhjp_trackpad_spi.dtsi` を読み込み、`trackball_local_listener` の参照先を `&trackpad` へ切り替えられます。
 
-速度、加速、最大倍率、左右それぞれのスクロール量に加え、PAW3212用の回転角（`rotation_deg`）、X反転（`mirror_x`）、X/Y CPI（`cpi_x`、`cpi_y`）をDYAのカスタム設定へ統合しています。旧USB Feature 7の設定version 3は廃止し、Windowsアプリからは変更しません。中央側（右側）で設定を一括管理・直接適用し、左右の速度・端数状態を分離して、左スクロールが右カーソルの加速に影響しないようにしています。
+速度、加速、最大倍率、左右それぞれのスクロール量に加え、右トラックボールのホールドスクロール量（`scroll_percent`）・縦専用切替（`scroll_vertical_only`）、PAW3212用の回転角（`rotation_deg`）、X反転（`mirror_x`）、X/Y CPI（`cpi_x`、`cpi_y`）をDYAのカスタム設定へ統合しています。旧USB Feature 7の設定version 3は廃止し、Windowsアプリからは変更しません。中央側（右側）で設定を一括管理・直接適用し、左右の速度・端数状態を分離して、左スクロールが右カーソルの加速に影響しないようにしています。
 
 `trackpad_scroll` は互換用の定義として残っていますが、右listenerでFnスクロールへ切り替える処理には使いません。左TM040040の感度は1x、Sleep Intervalは50です。右端スクロール（`native_scroll_percent`）はTM040040使用時向けのPinnacle内蔵機能で、2本指スクロールの実装ではありません。
 
@@ -57,7 +57,7 @@ BLE管理、活動設定の永続同期、接続先・OS別レイヤー、キー
 
 ## ビルドと検証
 
-確認済みのソースは `13c2bf7e`、埋込ビルドIDは左右とも `dcfe1294`（[Actions Run 47647640601](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47647640601)）。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
+確認済みのソースは `da41bb8d`、埋込ビルドIDは左右とも `4d469171`（[Actions Run 47650194079](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47650194079)）。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
 
 Actionsはローカルの再利用ワークフロー `.github/workflows/build-user-config.yml`（固定リビジョン `e5c9b691` ベース＋ELF/mapシンボル出力追加）を呼び出します。`tools/battery/verify_firmware.py` でUF2／HID、`tools/dya-studio/verify_build.py` で実効設定とDYA機能、`tools/battery/dev/verify_current.py` でキーマップを確認します。構成変更後は該当する実機確認も行います。
 

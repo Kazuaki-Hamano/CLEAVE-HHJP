@@ -4,7 +4,8 @@
 
 | 場所 | 内容 |
 |---|---|
-| `output/firmware/13c2bf7e/` | 現行の右セントラル＋右EM03 PAW3212トラックボール＋左TM040040トラックパッド対応UF2。Zephyr BLEコントローラ3パッチ（ZMK #3480＋`b2aee46d1685` `ull_conn.c`）、ZMK #3522 split central境界チェック修正、低遅延ホストBLE設定（7.5ms／latency 0）、PAW3212スリープ復帰SPI同期修正を含み、実機動作を確認済み。埋込ビルドID `dcfe1294` |
+| `output/firmware/da41bb8d/` | 現行の右セントラル＋右EM03 PAW3212トラックボール＋左TM040040トラックパッド対応UF2。`13c2bf7e` の全修正に加え、右トラックボールのホールドスクロール（`&tb_scroll`、軸ロック／縦専用切替、DYAスクロール設定）を含み、実機動作を確認済み。埋込ビルドID `4d469171` |
+| `output/firmware/13c2bf7e/` | 過去の実機確認済み右セントラルUF2（トラックボールホールドスクロール追加前）。Zephyr BLEコントローラ3パッチ（ZMK #3480＋`b2aee46d1685` `ull_conn.c`）、ZMK #3522 split central境界チェック修正、低遅延ホストBLE設定（7.5ms／latency 0）、PAW3212スリープ復帰SPI同期修正を含む。埋込ビルドID `dcfe1294` |
 | `output/firmware/ab81ec7b/` | 過去の実機確認済み右セントラルUF2（ZMK #3522・`ull_conn.c` 修正前）。USB／Bluetooth・ディープスリープ復帰の実機安定動作を確認済み。埋込ビルドID `3a990f06` |
 | `output/firmware/cb7e8241/` | 右セントラル移行初期のUF2（BLEコントローラパッチ・PAW3212復帰修正前）。埋込ビルドID `d41563a4` |
 | `output/firmware/648c54f4/` | 過去の実機確認済みUF2（左セントラル＋左右TM040040）。LEDのPWM調光・左右同期を含む。埋込ビルドID `c94fa28a` |
@@ -17,7 +18,7 @@
 | `output/dya-local-web-archive.zip` | 不要になったローカルDYA試験配布物の復元用ZIP |
 | `output/cleanup-dya-20261020.json` | 整理対象と結果の記録 |
 
-現行UF2は [Actions Run 47647640601](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47647640601) で生成しました。左右UF2、settings_reset、左右の完全なビルドログ、チェックサム、検証結果を同じフォルダに保持します。`settings_reset` は通常の更新には使いません（左右の親機／子機の役割を切り替える初回のみ使用）。
+現行UF2は [Actions Run 47650194079](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/47650194079) で生成しました。左右UF2、settings_reset、左右の完全なビルドログ、チェックサム、検証結果を同じフォルダに保持します。`settings_reset` は通常の更新には使いません（左右の親機／子機の役割を切り替える初回のみ使用）。
 
 2026年10月20日にDYA試験用チェックアウト、重複UF2、古いDYA成果物を整理しました。ごみ箱へ移したものは空にするまでディスク容量を消費します。ローカルWeb配布物は、復元用ZIPを検証し、ログを使用していた試験サーバーを停止した後でごみ箱へ移しました。試験中に使ったlocalhost:8766のページは今後使用しません。
 
