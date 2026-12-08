@@ -1,5 +1,9 @@
 /* SPDX-License-Identifier: MIT */
+#include <string.h>
+#include <zephyr/device.h>
+#include <zephyr/devicetree.h>
 #include <zephyr/kernel.h>
+#include <zmk/behavior.h>
 #include <zmk/event_manager.h>
 #include <zmk/events/position_state_changed.h>
 #include <zmk/keymap.h>
@@ -14,11 +18,9 @@ static bool auto_mouse_active;
 static int64_t auto_mouse_last_key_ms;
 
 static bool is_excluded_position(uint32_t pos) {
+    /* Keep modifiers and trackball scroll key excluded even when transparent. */
     switch (pos) {
     case 29: /* LCTRL */
-    case 36: /* J (LCLK) */
-    case 37: /* K (RCLK) */
-    case 38: /* L (MCLK) */
     case 42: /* LSHFT */
     case 55: /* RSHFT */
     case 57: /* LGUI */
@@ -27,8 +29,18 @@ static bool is_excluded_position(uint32_t pos) {
     case 65: /* RALT */
         return true;
     default:
-        return false;
+        break;
     }
+
+    /* Any non-transparent binding on the auto-mouse layer (including DYA Studio edits)
+     * keeps the layer active instead of deactivating it. */
+    const struct zmk_behavior_binding *binding =
+        zmk_keymap_get_layer_binding_at_idx(CLEAVE_AUTO_MOUSE_LAYER, (uint16_t)pos);
+    if (binding && binding->behavior_dev &&
+        strcmp(binding->behavior_dev, DEVICE_DT_NAME(DT_NODELABEL(trans))) != 0) {
+        return true;
+    }
+    return false;
 }
 
 static void auto_mouse_deactivate(void) {
