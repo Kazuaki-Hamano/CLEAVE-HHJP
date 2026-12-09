@@ -346,7 +346,7 @@ if((CONFIG_SHIELD_CLEAVE_HHJP_LEFT OR CONFIG_SHIELD_CLEAVE_HHJP_RIGHT) AND CONFI
     file(READ "${cleave_cs_in}" cleave_cs_src)
 
     set(cleave_cs_old "        int ret = decode_behavior_value(data, len, &value.behavior_value);\n        if (ret < 0) {\n            return ret;\n        }\n        break;\n    }\n    default:\n        return -EINVAL;\n    }\n\n    int ret = zmk_custom_setting_validate(setting, &value);")
-    set(cleave_cs_new "        int ret = decode_behavior_value(data, len, &value.behavior_value);\n        if (ret < 0) {\n            return ret;\n        }\n        break;\n    }\n    default:\n        return -EINVAL;\n    }\n\n    int ret;\n    if (setting->value_type == ZMK_CUSTOM_SETTING_VALUE_TYPE_BEHAVIOR) {\n#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_LOCAL_IDS)\n        ret = (value.behavior_value.behavior_id < UINT16_MAX &&\n               zmk_behavior_find_behavior_name_from_local_id(\n                   (zmk_behavior_local_id_t)value.behavior_value.behavior_id) != NULL)\n                  ? 0\n                  : -EINVAL;\n#else\n        ret = -ENOTSUP;\n#endif\n    } else {\n        ret = zmk_custom_setting_validate(setting, &value);\n    }")
+    set(cleave_cs_new "        int ret = decode_behavior_value(data, len, &value.behavior_value);\n        if (ret < 0) {\n            return ret;\n        }\n        break;\n    }\n    default:\n        return -EINVAL;\n    }\n\n    int ret;\n    if (setting->value_type == ZMK_CUSTOM_SETTING_VALUE_TYPE_BEHAVIOR) {\n        ret = value.behavior_value.behavior_id < UINT16_MAX ? 0 : -ERANGE;\n    } else {\n        ret = zmk_custom_setting_validate(setting, &value);\n    }")
 
     string(FIND "${cleave_cs_src}" "${cleave_cs_old}" cleave_cs_pos)
     if(cleave_cs_pos EQUAL -1)
