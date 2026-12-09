@@ -4,7 +4,7 @@
 
 | 場所 | 内容 |
 |---|---|
-| `output/firmware/2fd740dd/` | 現行の右セントラル＋右EM03 PAW3212トラックボール＋左TM040040トラックパッド対応UF2。`940127e3` の全機能に加え、オートマウスレイヤー（Layer 2、`src/auto_mouse.c`、DYA Studio ON/OFF・非透過バインディング自動維持）を含み、実機動作を確認済み |
+| `output/firmware/e827e1cb/` | 現行の右セントラル＋右EM03 PAW3212トラックボール＋左TM040040トラックパッド対応UF2。`2fd740dd` の全機能に加え、起動時 NVS ロード時のランタイムコンボ `BEHAVIOR` 復元修正を含み、電源 OFF→ON 後のコンボ保持を実機確認済み |
 | `output/firmware/da41bb8d/` | 過去の実機確認済み右セントラルUF2（BLEマウス送信中合算・1M PHY固定追加前）。右トラックボールのホールドスクロール（`&tb_scroll`、軸ロック／縦専用切替、DYAスクロール設定）を含む。埋込ビルドID `4d469171` |
 | `output/firmware/13c2bf7e/` | 過去の実機確認済み右セントラルUF2（トラックボールホールドスクロール追加前）。Zephyr BLEコントローラ3パッチ（ZMK #3480＋`b2aee46d1685` `ull_conn.c`）、ZMK #3522 split central境界チェック修正、低遅延ホストBLE設定（7.5ms／latency 0）、PAW3212スリープ復帰SPI同期修正を含む。埋込ビルドID `dcfe1294` |
 | `output/firmware/ab81ec7b/` | 過去の実機確認済み右セントラルUF2（ZMK #3522・`ull_conn.c` 修正前）。USB／Bluetooth・ディープスリープ復帰の実機安定動作を確認済み。埋込ビルドID `3a990f06` |
