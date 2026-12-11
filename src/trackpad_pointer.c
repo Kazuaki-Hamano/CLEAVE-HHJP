@@ -221,7 +221,7 @@ static int pointer_process(const struct device *dev, struct input_event *event,
         };
     }
     if (event->value != 0) {
-        cleave_auto_mouse_on_motion(cfg.auto_mouse != 0, now);
+        cleave_auto_mouse_on_motion((uint8_t)cfg.auto_mouse, now);
     }
     if (scrolling) {
         return pointer_scroll_process(pointer, &cfg, event, now);

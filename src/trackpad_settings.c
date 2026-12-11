@@ -38,7 +38,7 @@ TP_INT(right_maximum, "cleave_right_trackpad", "max_gain_percent", 300, 100, 800
 TP_INT(right_native_scroll, "cleave_right_trackpad", "native_scroll_percent", 100, 10, 400);
 TP_INT(right_scroll, "cleave_right_trackpad", "scroll_percent", 100, 10, 400);
 TP_INT(right_scroll_v_only, "cleave_right_trackpad", "scroll_vertical_only", 0, 0, 1);
-TP_INT(right_auto_mouse, "cleave_right_trackpad", "auto_mouse_layer", 1, 0, 1);
+TP_INT(right_auto_mouse, "cleave_right_trackpad", "auto_mouse_layer", 1, 0, 2);
 TP_INT(left_scroll, "cleave_left_scroll", "scroll_percent", 100, 10, 400);
 
 static struct k_spinlock config_lock;

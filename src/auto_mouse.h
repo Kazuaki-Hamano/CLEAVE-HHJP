@@ -4,4 +4,5 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-void cleave_auto_mouse_on_motion(bool enabled, int64_t now);
+/* mode: 0 = OFF, 1 = 800ms auto-timeout, 2 = no timeout (exit on transparent key) */
+void cleave_auto_mouse_on_motion(uint8_t mode, int64_t now);

@@ -24,6 +24,7 @@ on:
       - feature/trackball-scroll
       - fix/ble-mouse-coalesce
       - fix/combo-macro-boot-load
+      - feature/auto-mouse-no-timeout
       - feature/auto-mouse-layer
     paths:
       - 'config/**'

@@ -15,6 +15,7 @@
 
 static struct k_spinlock auto_mouse_lock;
 static bool auto_mouse_active;
+static uint8_t auto_mouse_mode;
 static int64_t auto_mouse_last_key_ms;
 
 static bool is_excluded_position(uint32_t pos) {
@@ -61,8 +62,11 @@ static void auto_mouse_timeout_cb(struct k_work *work) {
 
 static K_WORK_DELAYABLE_DEFINE(auto_mouse_work, auto_mouse_timeout_cb);
 
-void cleave_auto_mouse_on_motion(bool enabled, int64_t now) {
-    if (!enabled) {
+void cleave_auto_mouse_on_motion(uint8_t mode, int64_t now) {
+    if (mode == 0) {
+        k_spinlock_key_t key = k_spin_lock(&auto_mouse_lock);
+        auto_mouse_mode = 0;
+        k_spin_unlock(&auto_mouse_lock, key);
         k_work_cancel_delayable(&auto_mouse_work);
         auto_mouse_deactivate();
         return;
@@ -70,6 +74,7 @@ void cleave_auto_mouse_on_motion(bool enabled, int64_t now) {
 
     bool need_activate = false;
     k_spinlock_key_t key = k_spin_lock(&auto_mouse_lock);
+    auto_mouse_mode = mode;
     if (!auto_mouse_active) {
         if (auto_mouse_last_key_ms != 0 &&
             (now - auto_mouse_last_key_ms) < CLEAVE_AUTO_MOUSE_PRIOR_IDLE_MS) {
@@ -84,7 +89,11 @@ void cleave_auto_mouse_on_motion(bool enabled, int64_t now) {
     if (need_activate) {
         zmk_keymap_layer_activate(CLEAVE_AUTO_MOUSE_LAYER, false);
     }
-    k_work_reschedule(&auto_mouse_work, K_MSEC(CLEAVE_AUTO_MOUSE_TIMEOUT_MS));
+    if (mode == 1) {
+        k_work_reschedule(&auto_mouse_work, K_MSEC(CLEAVE_AUTO_MOUSE_TIMEOUT_MS));
+    } else {
+        k_work_cancel_delayable(&auto_mouse_work);
+    }
 }
 
 static int auto_mouse_position_listener(const zmk_event_t *eh) {
@@ -96,8 +105,9 @@ static int auto_mouse_position_listener(const zmk_event_t *eh) {
     if (is_excluded_position(ev->position)) {
         k_spinlock_key_t key = k_spin_lock(&auto_mouse_lock);
         bool active = auto_mouse_active;
+        uint8_t mode = auto_mouse_mode;
         k_spin_unlock(&auto_mouse_lock, key);
-        if (active) {
+        if (active && mode == 1) {
             k_work_reschedule(&auto_mouse_work, K_MSEC(CLEAVE_AUTO_MOUSE_TIMEOUT_MS));
         }
         return ZMK_EV_EVENT_BUBBLE;
