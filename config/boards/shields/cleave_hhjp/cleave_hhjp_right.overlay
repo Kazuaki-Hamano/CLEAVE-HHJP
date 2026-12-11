@@ -5,31 +5,15 @@
 
 #include "cleave_hhjp.dtsi"
 #include "cleave_hhjp_status_led.dtsi"
-#include "cleave_hhjp_trackpad.dtsi"
-
-/* EM03 PAW3212 trackball replaces the TM040040 trackpad on this half.
- * To go back, include cleave_hhjp_trackpad_spi.dtsi, restore
- * `&trackpad { native-scroll; };` and point trackball_local_listener at &trackpad. */
 #include "cleave_hhjp_trackball_paw3212.dtsi"
 #include <input/processors.dtsi>
 
-/* Remote scroll trackpad on the left peripheral, forwarded over input-split. */
-&trackpad_listener {
-	status = "okay";
-	input-processors = <&trackpad_local_control>;
-};
-
 / {
-	/* Local trackball on the right central drives pointer movement directly.
-	 * Keep cursor movement available while Fn mouse buttons are held. */
+	/* Local trackball on the right central drives pointer movement directly. */
 	trackball_local_listener: trackball_local_listener {
 		compatible = "zmk,input-listener";
 		device = <&trackball>;
 		input-processors = <&trackpad_speed>;
-	};
-	trackpad_local_control: trackpad_local_control {
-		compatible = "cleave,input-processor-trackpad";
-		#input-processor-cells = <0>;
 	};
 	trackpad_speed: trackpad_speed {
 		compatible = "cleave,input-processor-trackpad";

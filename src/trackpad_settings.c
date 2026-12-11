@@ -21,7 +21,6 @@ static bool settings_only_request(const zmk_custom_CallRequest *req, pb_callback
     return false; /* Edits use the generic custom-settings RPC. */
 }
 ZMK_RPC_CUSTOM_SUBSYSTEM(cleave_right_trackpad, &trackpad_meta, settings_only_request);
-ZMK_RPC_CUSTOM_SUBSYSTEM(cleave_left_scroll, &trackpad_meta, settings_only_request);
 
 #define TP_INT(name, subsystem, key, initial, lo, hi)                                       \
     BUILD_ASSERT(sizeof("custom_settings/" subsystem "/" key) <= SETTINGS_MAX_NAME_LEN,       \
@@ -39,7 +38,6 @@ TP_INT(right_native_scroll, "cleave_right_trackpad", "native_scroll_percent", 10
 TP_INT(right_scroll, "cleave_right_trackpad", "scroll_percent", 100, 10, 400);
 TP_INT(right_scroll_v_only, "cleave_right_trackpad", "scroll_vertical_only", 0, 0, 1);
 TP_INT(right_auto_mouse, "cleave_right_trackpad", "auto_mouse_layer", 1, 0, 2);
-TP_INT(left_scroll, "cleave_left_scroll", "scroll_percent", 100, 10, 400);
 
 static struct k_spinlock config_lock;
 static struct cleave_trackpad_config config = {200, 0, 300, 1, 100, 100, 100, 0, 1};
@@ -57,7 +55,6 @@ static const struct setting_field fields[] = {
     {&right_scroll, offsetof(struct cleave_trackpad_config, tb_scroll), false},
     {&right_scroll_v_only, offsetof(struct cleave_trackpad_config, tb_scroll_v_only), false},
     {&right_auto_mouse, offsetof(struct cleave_trackpad_config, auto_mouse), false},
-    {&left_scroll, offsetof(struct cleave_trackpad_config, scroll), true},
 };
 
 static void apply_field(const struct setting_field *field) {
@@ -99,8 +96,6 @@ static void migrate_trackpad_keys(void) {
                        "custom_settings/cleave_right_trackpad/speed_percent"},
         {&right_maximum, "custom_settings/cleave_right_trackpad/right_max_gain_percent",
                          "custom_settings/cleave_right_trackpad/max_gain_percent"},
-        {&left_scroll, "custom_settings/cleave_left_scroll/left_scroll_percent",
-                      "custom_settings/cleave_left_scroll/scroll_percent"},
     };
     for (size_t i = 0; i < ARRAY_SIZE(migrations); i++) {
         struct stored_int old = {0}, current = {0};

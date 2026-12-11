@@ -19,13 +19,6 @@ endif
 
 if SHIELD_CLEAVE_HHJP_LEFT
 
-# The physical scroll trackpad is on the peripheral; input-split forwards it to the right.
-config ZMK_POINTING
-	default y
-
-config SPI
-	default y
-
 config BT_GATT_CLIENT
 	default y
 

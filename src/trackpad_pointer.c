@@ -305,8 +305,10 @@ static int local_control_process(const struct device *dev, struct input_event *e
     }
     return ZMK_INPUT_PROC_CONTINUE;
 }
+#if DT_NODE_EXISTS(DT_NODELABEL(trackpad_local_control))
 static const struct zmk_input_processor_driver_api local_control_api = {
     .handle_event = local_control_process,
 };
 DEVICE_DT_DEFINE(DT_NODELABEL(trackpad_local_control), NULL, NULL, NULL, NULL,
                  POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &local_control_api);
+#endif
