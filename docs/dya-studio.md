@@ -2,7 +2,7 @@
 
 CLEAVE HHJPの現行ファームウェアは、右側をセントラル（親機）とした構成で[DYA Studio](https://studio.dya.cormoran.works/)のキー配置・マクロ・コンボ・接続管理・設定・診断に対応しています。
 
-確認済みのUF2はソース `e827e1cb`（保存先は `output/firmware/e827e1cb/`）。左右それぞれに対応するUF2を書き込みます。通常の更新で `settings_reset` は使いません（左セントラル版から右セントラル版へ初めて切り替える際など、左右ペアリングを作り直す場合のみ `settings_reset` を使います）。
+確認済みのUF2はソース `28c67d14`（保存先は `output/firmware/28c67d14/`）。左右それぞれに対応するUF2を書き込みます。通常の更新で `settings_reset` は使いません（左セントラル版から右セントラル版へ初めて切り替える際など、左右ペアリングを作り直す場合のみ `settings_reset` を使います）。
 
 ## 接続
 
@@ -39,7 +39,7 @@ CLEAVE HHJPの現行ファームウェアは、右側をセントラル（親機
 | `cleave_right_trackpad.native_scroll_percent` | 右端の内蔵スクロール量（右にTM040040を使う場合のみ有効） | 100 | 10〜400 |
 | `cleave_right_trackpad.scroll_percent` | 右トラックボールのホールドスクロール量（`Trackball Scroll` 保持中） | 100 | 10〜400 |
 | `cleave_right_trackpad.scroll_vertical_only` | 右トラックボールのホールドスクロールを縦のみに限定（0=軸ロック付き縦横、1=縦専用） | 0 | 0〜1 |
-| `cleave_right_trackpad.auto_mouse_layer` | 右トラックボール操作時のオートマウスレイヤー（Layer 2）有効化（0=OFF、1=ON） | 1 | 0〜1 |
+| `cleave_right_trackpad.auto_mouse_layer` | 右トラックボール操作時のオートマウスレイヤー（Layer 2）モード（0=OFF、1=800ms自動解除、2=タイムアウトなし・透過キー押下で解除） | 1 | 0〜2 |
 | `cleave_right_trackpad.rotation_deg` | 右トラックボール（PAW3212）の回転角補正（反時計回り・度） | 0 | 0〜359 |
 | `cleave_right_trackpad.mirror_x` | 右トラックボール（PAW3212）のX軸反転（回転前に適用） | 0 | 0〜1 |
 | `cleave_right_trackpad.cpi_x` | 右トラックボール（PAW3212）のX軸CPI（38CPI刻みで丸め） | 1026 | 608〜2394 |
@@ -88,6 +88,6 @@ Bluetoothプロファイル、USB／BLEの出力優先、OS検出、接続先・
 
 `src/studio/` は固定ZMKのGATTトランスポートを限定的に置き換え、送信サイズをATT MTU−3以内に収め、送信待ち時の接続参照を解放します。中央側（右側）のみ適用し、USBや左側のStudioトランスポートは変更しません。これはブラウザの同じタブ内での再接続を保証する変更ではありません。出典は同ディレクトリの `UPSTREAM.md` に記録しています。
 
-確認済みのビルドは [Actions Run 48288491038](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/48288491038)（ソース `e827e1cb`）。BLEマウス送信中合算（`src/hog_mouse_coalesce.h`）・1M PHY固定・オートマウスレイヤー（Layer 2、`src/auto_mouse.c`）に加え、起動時 NVS ロード時のランタイムコンボ `BEHAVIOR` 復元修正を含み、電源 OFF→ON 後のコンボ保持を実機確認済みです。
+確認済みのビルドは [Actions Run 48888756149](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/48888756149)（ソース `28c67d14`）。BLEマウス送信中合算（`src/hog_mouse_coalesce.h`）・1M PHY固定・オートマウスレイヤー（Layer 2、`src/auto_mouse.c`、0=OFF / 1=800ms自動解除 / 2=タイムアウトなし）・起動時 NVS ロード時のランタイムコンボ `BEHAVIOR` 復元修正を含み、左 TM040040 トラックパッド関連を削除した構成で実機動作を確認済みです。
 
 開発時は `tools/dya-studio/verify_build.py` と各回帰テストを使います。個々の導入試験記録はGit履歴に残し、現在の利用方法はこのページを参照します。

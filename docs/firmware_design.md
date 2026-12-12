@@ -57,7 +57,7 @@ BLE管理、活動設定の永続同期、接続先・OS別レイヤー、キー
 
 ## ビルドと検証
 
-確認済みのソースは `e827e1cb`（[Actions Run 48288491038](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/48288491038)）。オートマウスレイヤー（Layer 2、`src/auto_mouse.c`、DYA Studio ON/OFF 対応・非透過バインディング自動維持）および起動時 NVS ロード時のランタイムコンボ `BEHAVIOR` 復元修正を含みます。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
+確認済みのソースは `28c67d14`（[Actions Run 48888756149](https://github.com/Kazuaki-Hamano/CLEAVE-HHJP/actions/runs/48888756149)）。オートマウスレイヤー（Layer 2、`src/auto_mouse.c`、0=OFF / 1=800ms自動解除 / 2=タイムアウトなし）、起動時 NVS ロード時のランタイムコンボ `BEHAVIOR` 復元修正、および左 TM040040 トラックパッド関連の削除を含みます。成果物の場所と戻し用は[生成物一覧](generated-output.md)に記載します。ドキュメント整理のコミットはファームウェアの内容を変えません。以後のソースビルドでは識別子が変わるため、検証済みUF2と新規ビルドを区別します。
 
 Actionsはローカルの再利用ワークフロー `.github/workflows/build-user-config.yml`（固定リビジョン `e5c9b691` ベース＋ELF/mapシンボル出力追加）を呼び出します。`tools/battery/verify_firmware.py` でUF2／HID、`tools/dya-studio/verify_build.py` で実効設定とDYA機能、`tools/battery/dev/verify_current.py` でキーマップを確認します。構成変更後は該当する実機確認も行います。
 
